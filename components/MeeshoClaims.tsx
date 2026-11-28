@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { ArrowDown, ArrowUpRight, Camera, Check, ChevronDown, ClipboardCheck, FileVideo, HardDrive, ImagePlus, LoaderCircle, Plus, Save, Settings2, Trash2, Upload } from "lucide-react";
 import { CLAIM_ISSUES, EVIDENCE_LABELS, EVIDENCE_ROLES, REQUIRED_EVIDENCE, claimProblems, describeEvidence, emptyClaim, type ClaimDraft, type ClaimEvidence, type ClaimIssue, type EvidenceRole } from "@/lib/meesho-claims";
 import { deleteClaim, listClaims, readClaimEvidence, saveClaim } from "@/lib/meesho-claims-store";
@@ -104,7 +104,9 @@ function EvidenceCard({ role, entry, file, disabled, onChoose, onRemove, recorde
   );
 }
 
-export default function MeeshoClaims() {
+export type MeeshoClaimsHandle = { startShipmentClaim: (awb: string) => "opened" | "cancelled" | "busy" };
+
+export default function MeeshoClaims({ ref }: { ref?: Ref<MeeshoClaimsHandle> }) {
   const [claims, setClaims] = useState<ClaimDraft[]>([]), [draft, setDraft] = useState<ClaimDraft | null>(null);
   const [files, setFiles] = useState(new Map<string, File>()), [dirty, setDirty] = useState(false), [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false), [processing, setProcessing] = useState(false), [scanning, setScanning] = useState(false), [agreed, setAgreed] = useState(false);
@@ -130,9 +132,16 @@ export default function MeeshoClaims() {
     setDirty(true); setAgreed(false); setNotice(""); setError(""); setProgress(null); setOperation("");
   };
   const selectDraft = (next: ClaimDraft) => {
-    if (locked || (dirty && !window.confirm("Leave this draft without saving its latest changes?"))) return;
+    if (locked || (dirty && !window.confirm("Leave this draft without saving its latest changes?"))) return false;
     setDraft(next); setFiles(new Map()); setDirty(false); setAgreed(false); setError(""); setEvidenceError(""); setNotice(""); setProgress(null); setOperation(next.operationId || "");
+    return true;
   };
+  useImperativeHandle(ref, () => ({
+    startShipmentClaim(awbNumber) {
+      if (!loaded || locked) return "busy";
+      return selectDraft({ ...emptyClaim(), awbNumber }) ? "opened" : "cancelled";
+    },
+  }));
   const chooseEvidence = async (file: File, role: EvidenceRole) => {
     if (!draft) return false;
     setProcessing(true);
