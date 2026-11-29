@@ -187,6 +187,7 @@ function queueMeeshoUpload(file: File, target: MeeshoTarget, initialValue: strin
       const prepared = await request("listing-meesho-prepare", { jobId: current.id, target, sha256, file: selectedFile }, 65000, extensionId);
       if (!prepared.staged || prepared.staged.mode !== "browser") throw new Error("Chrome did not confirm preparing this selected image.");
       const staged = prepared.staged;
+      if (staged.filename !== file.name) throw new Error("Update Browser AI Test to 0.12.4 or newer to upload with the original filename.");
       if (staged.sha256 !== sha256 || !validMeeshoTarget(staged.target) || meeshoTargetKey(staged.target) !== meeshoTargetKey(target) || staged.id !== current.id || staged.bytes !== file.size || staged.type !== file.type) throw new Error("The prepared image does not match its destination.");
       Object.assign(current, getMeeshoUpload(target), { filename: staged.filename, sha256, progress: 20, phase: "running" }); put(current);
       await follow(current, extensionId, () => request("listing-meesho-start", { jobId: current.id, sourceUrl, listing: { origin: location.origin, ...(staged.mode === "browser" ? { mode: "browser" } : {}), token: staged.token, sha256, target, filename: staged.filename, bytes: file.size, originalName: staged.originalName, type: file.type } }, 170000, extensionId));

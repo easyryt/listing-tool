@@ -18,8 +18,14 @@ export function isMeeshoPanel(value: string) {
 export function matchingMeeshoReceipt(receipt: MeeshoReceipt, expected: { id: string; target: MeeshoTarget; sha256: string; filename: string }) {
   if (!receipt || receipt.id !== expected.id || receipt.sha256 !== expected.sha256 || receipt.filename !== expected.filename
     || !validMeeshoTarget(receipt.target) || meeshoTargetKey(receipt.target) !== meeshoTargetKey(expected.target)) return false;
-  try { const u = new URL(receipt.url); return u.origin === "https://upload.meeshosupplyassets.com" && !u.username && !u.password && !u.search && !u.hash
-    && /^\/cataloging\/\d+\/[\w.-]+\.(png|jpg)$/.test(u.pathname) && u.pathname.split("/").pop() === expected.filename; } catch { return false; }
+  try {
+    const url = new URL(receipt.url);
+    if (url.origin !== "https://upload.meeshosupplyassets.com" || url.username || url.password || url.search || url.hash) return false;
+    const match = url.pathname.match(/^\/cataloging\/\d+\/([^/]+)$/);
+    if (!match) return false;
+    const filename = decodeURIComponent(match[1]);
+    return !/[\x00-\x1f\x7f\\/]/.test(filename) && /\.(png|jpe?g)$/i.test(filename) && filename === expected.filename;
+  } catch { return false; }
 }
 export function canApplyMeeshoReceipt(receipt: MeeshoReceipt, expected: Parameters<typeof matchingMeeshoReceipt>[1], currentValue: string, initialValue: string) {
   return matchingMeeshoReceipt(receipt, expected) && (currentValue === initialValue || currentValue === receipt.url);

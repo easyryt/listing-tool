@@ -10,6 +10,7 @@ const variantImages = require(path.join(root,"lib/meesho-variant-images.ts"));
 const savedVariantImages = require(path.join(root,"lib/saved-variant-images.ts"));
 const makePng = () => Buffer.from([137,80,78,71,13,10,26,10,...Array(24).fill(0)]);
 const target = {rowId:"parent-123",field:"image1"};
+const imageUrl = (filename, uploadId = 123) => `https://upload.meeshosupplyassets.com/cataloging/${uploadId}/${encodeURIComponent(filename)}`;
 function expected(){const id=crypto.randomUUID();return{id,target,sha256:"a".repeat(64),filename:`browser-ai-meesho-test-20261102000000-${id.slice(0,8)}.png`};}
 test("a link can fill only its exact job, product, image slot, filename and fingerprint",()=>{
   const e=expected(),receipt={...e,url:`https://upload.meeshosupplyassets.com/cataloging/123/${e.filename}`};
@@ -59,9 +60,9 @@ function clientFixture(options={}){
       reply({ok:false,extensionId:undefined,error:"Late response from an invalidated bridge."});
     }
     if(m.type==="listing-meesho-account"){calls.push({type:"account"});reply(options.accountError?{ok:false,error:options.accountError}:{sourceUrl:sellerPage("seller-a")});return;}
-    if(m.type==="listing-meesho-prepare"){const bytes=Buffer.from(m.file.base64,"base64"),descriptor={id:m.jobId,target:m.target,type:m.file.type,originalName:m.file.name,mode:"browser",bytes:bytes.length,token:"c".repeat(64),sha256:crypto.createHash("sha256").update(bytes).digest("hex"),filename:`browser-ai-meesho-test-20261102000000-${m.jobId.slice(0,8)}.png`};staged.set(m.jobId,descriptor);calls.push({type:"browser-stage",id:m.jobId,target:m.target});reply({staged:descriptor});return;}
+    if(m.type==="listing-meesho-prepare"){const bytes=Buffer.from(m.file.base64,"base64"),descriptor={id:m.jobId,target:m.target,type:m.file.type,originalName:m.file.name,mode:"browser",bytes:bytes.length,token:"c".repeat(64),sha256:crypto.createHash("sha256").update(bytes).digest("hex"),filename:options.renamesImages?`browser-ai-meesho-test-20261102000000-${m.jobId.slice(0,8)}.png`:m.file.name};staged.set(m.jobId,descriptor);calls.push({type:"browser-stage",id:m.jobId,target:m.target});reply({staged:descriptor});return;}
     if(m.type==="listing-meesho-status"){reply({job:{id:m.jobId,phase:"finding-file"}});return;}
-    if(m.type==="listing-meesho-start"){calls.push({type:"upload",id:m.jobId,sourceUrl:m.sourceUrl,target:m.listing.target,origin:m.listing.origin,mode:m.listing.mode});active++;maxActive=Math.max(maxActive,active);const complete=()=>{active--;const s=staged.get(m.jobId),record={id:m.jobId,filename:s.filename,sha256:s.sha256,target:options.wrongTarget?{...s.target,field:"image4"}:s.target,url:`https://upload.meeshosupplyassets.com/cataloging/123/${s.filename}`};reply({job:{id:m.jobId,phase:"complete",record}});};if(options.hold)waiting.push(complete);else complete();}
+    if(m.type==="listing-meesho-start"){calls.push({type:"upload",id:m.jobId,sourceUrl:m.sourceUrl,target:m.listing.target,origin:m.listing.origin,mode:m.listing.mode});active++;maxActive=Math.max(maxActive,active);const complete=()=>{active--;const s=staged.get(m.jobId),record={id:m.jobId,filename:s.filename,sha256:s.sha256,target:options.wrongTarget?{...s.target,field:"image4"}:s.target,url:imageUrl(s.filename)};reply({job:{id:m.jobId,phase:"complete",record}});};if(options.hold)waiting.push(complete);else complete();}
   };
   doc.addEventListener("listing-meesho-request",handleRequest);
   doc.addEventListener("listing-meesho-routed-request",handleRequest);
@@ -138,6 +139,70 @@ function loadMeeshoExtension(...files){
   for(const file of files)vm.runInContext(fs.readFileSync(path.join(root,'browser-extension',file),'utf8'),context);
   return context;
 }
+test("Chrome sends the original filename and bytes to Meesho",async()=>{
+  const context=loadMeeshoExtension("drive-core.js","meesho-core.js","listing-core.js","listing-browser-stage.js","meesho-native.js");
+  const {BrowserTestListingBrowserStage,BrowserTestMeeshoNative}=context;
+  const origin="https://listing-tool-three.vercel.app",sourceUrl=sellerPage("seller-a");
+  const picker={isConnected:true,hasAttribute:()=>false,dispatchEvent:()=>{}};
+  Object.assign(context,{
+    crypto:crypto.webcrypto,atob,btoa,File,Event,location:{href:sourceUrl},
+    document:{querySelector:()=>picker},
+    DataTransfer:class { constructor(){this.files=[];this.items={add:file=>this.files.push(file)};} },
+  });
+  const storageArea=()=>{
+    const data={};
+    return {get:async()=>data,set:async values=>Object.assign(data,values),remove:async key=>delete data[key]};
+  };
+  const chromeApi={
+    storage:{local:storageArea(),session:storageArea()},
+    tabs:{get:async()=>({url:sourceUrl})},
+    scripting:{executeScript:async ({func,args})=>[{result:await vm.runInContext(`(${func.toString()})`,context)(...args)}]},
+  };
+  const staging=new BrowserTestListingBrowserStage({chromeApi});
+  const native=new BrowserTestMeeshoNative({chromeApi,stage:({code,jobId})=>staging.resolve(code,jobId)});
+  for(const [name,type,bytes] of [["1.png","image/png",makePng()],["Sup 1.png","image/png",makePng()],["Méés ho #1.JPEG","image/jpeg",Buffer.from([255,216,255,217])]]){
+    const jobId=crypto.randomUUID(),sha256=crypto.createHash("sha256").update(bytes).digest("hex");
+    const code=await staging.prepare({jobId,target,sha256,file:{name,type,base64:bytes.toString("base64")}},origin);
+    assert.equal(code.filename,name);
+    assert.equal(code.originalName,name);
+    assert.equal((await native.upload({tabId:12,sourceUrl,jobId,code,file:{name,type}})).dispatched,true);
+    assert.equal(picker.files[0].name,name);
+    assert.deepEqual(Buffer.from(await picker.files[0].arrayBuffer()),bytes);
+    const receipt={id:jobId,target,sha256,filename:name,url:imageUrl(name)};
+    assert.equal(contract.matchingMeeshoReceipt(receipt,receipt),true);
+  }
+});
+test("an existing Meesho row with the same filename is ignored across retries",async()=>{
+  const context=loadMeeshoExtension("meesho-core.js","meesho-runner.js");
+  const sourceUrl=sellerPage("seller-a"),filename="Sup 1.png",previousUrl=imageUrl(filename),newUrl=imageUrl(filename,456);
+  const rows=[];
+  const addRow=url=>rows.push({getClientRects:()=>[{}],querySelectorAll:()=>[{innerText:filename},{innerText:url}]});
+  addRow(previousUrl);
+  let clicks=0,time=0;
+  const button={getClientRects:()=>[{}],innerText:"Get Image Link",click:()=>clicks++};
+  context.document={querySelector:()=>({files:[{name:filename}]}),querySelectorAll:selector=>selector==="button"?[button]:selector.startsWith("table")?rows:[]};
+  context.location={href:sourceUrl};
+  const chromeApi={
+    tabs:{get:async()=>({url:sourceUrl})},
+    scripting:{executeScript:async ({func,args})=>func?[{result:vm.runInContext(`(${func.toString()})`,context)(...args)}]:[]},
+  };
+  const runner=new context.BrowserTestMeeshoRunner({chromeApi,now:()=>time,delay:async()=>{time+=90000;}});
+  const job={id:crypto.randomUUID(),sourceUrl,tabId:5,remoteName:filename,listing:{mode:"browser",originalName:filename,filename}};
+  let saved;
+  runner.write=async job=>{saved=structuredClone(job);};
+  await assert.rejects(runner.find(job),/has not confirmed this image link/);
+  assert.equal(clicks,1);
+  assert.deepEqual(Array.from(saved.previousImageLinks),[previousUrl]);
+  addRow(newUrl);
+  assert.equal((await runner.find(saved)).url,newUrl);
+  assert.equal(clicks,1);
+});
+test("a renaming extension gets an update message before it can upload",async()=>{
+  const {client,calls}=clientFixture({renamesImages:true});
+  await client.startMeeshoUpload(new File([makePng()],"1.png",{type:"image/png"}),target,"");
+  assert.match(client.getMeeshoUpload(target).message,/0\.12\.4.*original filename/);
+  assert.equal(calls.some(call=>call.type==="upload"),false);
+});
 test("reconnection injects only into open listing tabs allowed by Chrome",async()=>{
   const {reconnectOpenTabs}=loadMeeshoExtension("listing-core.js").BrowserTestListing;
   const hosted="https://listing-tool-three.vercel.app";

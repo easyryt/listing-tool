@@ -56,16 +56,43 @@
     if(pages.size>1)throw new Error('More than one Meesho seller page is open. Save the correct Image Bulk Upload URL in upload settings.');
     return pages.values().next().value ?? discoverSellerPage(chrome);
   }
-  function imageLink(value){try{const u=new URL(value);return u.origin==='https://upload.meeshosupplyassets.com'&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/cataloging\/\d+\/[a-zA-Z0-9_.-]+\.(png|jpg|jpeg)$/i.test(u.pathname)?u.href:null;}catch{return null;}}
+  function validImageFilename(name,type){
+    if(typeof name!=='string'||/[\x00-\x1f\x7f\\/]/.test(name))return false;
+    return type==='image/png'?/\.png$/i.test(name):type==='image/jpeg'&&/\.jpe?g$/i.test(name);
+  }
+  function parsedImageLink(value){
+    try{
+      const url=new URL(value);
+      if(url.origin!=='https://upload.meeshosupplyassets.com'||url.username||url.password||url.search||url.hash)return null;
+      const match=url.pathname.match(/^\/cataloging\/\d+\/([^/]+)$/);
+      if(!match)return null;
+      const filename=decodeURIComponent(match[1]);
+      if(!validImageFilename(filename,'image/png')&&!validImageFilename(filename,'image/jpeg'))return null;
+      return {url:url.href,filename};
+    }catch{return null;}
+  }
+  function imageLink(value){return parsedImageLink(value)?.url??null;}
   function uniqueName(type,iso,id){if(!['image/png','image/jpeg'].includes(type))throw new Error('Meesho accepts PNG or JPG images.');return 'browser-ai-meesho-test-'+iso.replace(/\D/g,'').slice(0,14)+'-'+id.slice(0,8)+(type==='image/png'?'.png':'.jpg');}
-  function findUploadedFile(doc,filename){
-    const rows=[...doc.querySelectorAll('table[aria-label="Uploaded image links"] tbody tr')].filter(row=>row.getClientRects().length&&[...row.querySelectorAll('td')].some(cell=>cell.innerText.trim()===filename));
+  function uploadedImageRows(doc,filename){
+    return [...doc.querySelectorAll('table[aria-label="Uploaded image links"] tbody tr')]
+      .filter(row=>row.getClientRects().length)
+      .map(row=>[...row.querySelectorAll('td')])
+      .filter(cells=>cells.some(cell=>cell.textContent?.trim()===filename.trim()||cell.innerText.trim()===filename.trim()))
+      .map(cells=>cells.map(cell=>parsedImageLink(cell.innerText.trim())).filter(Boolean));
+  }
+  function uploadedImageLinks(doc,filename){
+    return [...new Set(uploadedImageRows(doc,filename).flat().map(link=>link.url))];
+  }
+  function findUploadedFile(doc,filename,previousLinks=[]){
+    const rows=uploadedImageRows(doc,filename)
+      .map(links=>links.filter(link=>!previousLinks.includes(link.url)))
+      .filter(links=>links.length);
     if(rows.length>1)throw new Error('Multiple Meesho rows match this image. No link was selected.');
     if(!rows.length)return null;
-    const urls=[...rows[0].querySelectorAll('td')].map(cell=>imageLink(cell.innerText.trim())).filter(Boolean);
-    if(urls.length!==1)return null;
-    const url=urls[0];if(new URL(url).pathname.split('/').pop()!==filename)throw new Error('Meesho returned a link for a different image.');
+    if(rows[0].length!==1)return null;
+    const [{url,filename:uploadedName}]=rows[0];
+    if(uploadedName!==filename)throw new Error('Meesho returned a link for a different image.');
     return{url};
   }
-  globalThis.BrowserTestMeesho={isUpload,resolveSellerPage,imageLink,uniqueName,findUploadedFile};
+  globalThis.BrowserTestMeesho={isUpload,resolveSellerPage,imageLink,validImageFilename,uniqueName,uploadedImageLinks,findUploadedFile};
 })();

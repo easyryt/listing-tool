@@ -32,13 +32,24 @@
     }
     async find(job){
       await this.check(job);await this.chrome.scripting.executeScript({target:{tabId:job.tabId},files:['meesho-core.js']});
+      const keepsOriginalName=job.listing?.mode==='browser'&&job.listing.filename===job.listing.originalName;
       const started=this.now();
       while(this.now()-started<90000){
-        const found=await this.script(job,function meeshoFind(name,expectedUrl){if(location.href!==expectedUrl)throw new Error('The Meesho seller page changed.');return globalThis.BrowserTestMeesho.findUploadedFile(document,name);},[job.remoteName,job.sourceUrl]);
-        if(found&&globalThis.BrowserTestMeesho.imageLink(found.url))return found;
+        if(!keepsOriginalName||job.linkRequested){
+          const found=await this.script(job,function meeshoFind(name,expectedUrl,previousLinks){if(location.href!==expectedUrl)throw new Error('The Meesho seller page changed.');return globalThis.BrowserTestMeesho.findUploadedFile(document,name,previousLinks);},[job.remoteName,job.sourceUrl,job.previousImageLinks??[]]);
+          if(found&&globalThis.BrowserTestMeesho.imageLink(found.url))return found;
+        }
         if(!job.linkRequested){
-          const ready=await this.script(job,function meeshoSelected(name){const input=document.querySelector('#imageBulkUploadGetFile');const button=[...document.querySelectorAll('button')].find(e=>e.getClientRects().length&&e.innerText.trim()==='Get Image Link');return input?.files?.length===1&&input.files[0].name===name&&!!button&&!button.disabled;},[job.remoteName]);
-          if(ready){job.linkRequested=true;await this.write(job);await this.script(job,function meeshoGenerate(expectedUrl){if(location.href!==expectedUrl)throw new Error('The Meesho seller page changed.');const button=[...document.querySelectorAll('button')].find(e=>e.getClientRects().length&&e.innerText.trim()==='Get Image Link');if(!button||button.disabled)throw new Error('Meesho’s Get Image Link button is unavailable.');button.click();return true;},[job.sourceUrl]);}
+          const previousLinks=await this.script(job,function meeshoSelected(name,keepOriginal){
+            const input=document.querySelector('#imageBulkUploadGetFile');
+            const button=[...document.querySelectorAll('button')].find(e=>e.getClientRects().length&&e.innerText.trim()==='Get Image Link');
+            if(input?.files?.length!==1||input.files[0].name!==name||!button||button.disabled)return null;
+            return keepOriginal?globalThis.BrowserTestMeesho.uploadedImageLinks(document,name):[];
+          },[job.remoteName,keepsOriginalName]);
+          if(previousLinks){
+            job.previousImageLinks=previousLinks;job.linkRequested=true;await this.write(job);
+            await this.script(job,function meeshoGenerate(expectedUrl){if(location.href!==expectedUrl)throw new Error('The Meesho seller page changed.');const button=[...document.querySelectorAll('button')].find(e=>e.getClientRects().length&&e.innerText.trim()==='Get Image Link');if(!button||button.disabled)throw new Error('Meesho’s Get Image Link button is unavailable.');button.click();return true;},[job.sourceUrl]);
+          }
         }
         const error=await this.script(job,function meeshoError(){return[...document.querySelectorAll('[role="alert"]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.trim()).filter(Boolean).join(' ').slice(0,400);});
         if(error)throw new Error('Meesho reported: '+error);
@@ -60,10 +71,10 @@
       if(!globalThis.BrowserTestMeesho.isUpload(input.sourceUrl))throw new Error('Use your Meesho Image Bulk Upload page URL.');
       if(input.listing){globalThis.BrowserTestListing.validate(input.listing,input.jobId);input={...input,file:{name:input.listing.originalName,type:input.listing.type}};}
       else globalThis.BrowserTestDrive.decodeImage(input.file);
-      globalThis.BrowserTestMeesho.uniqueName(input.file.type,new Date(this.now()).toISOString(),input.jobId);
+      const remoteName=input.listing?.filename??globalThis.BrowserTestMeesho.uniqueName(input.file.type,new Date(this.now()).toISOString(),input.jobId);
       if(this.active)throw new Error('An upload is already running.');this.active=input.jobId;let job;
       try{const state=await this.state();if(state.jobs[input.jobId])return state.jobs[input.jobId];if(state.records.length>=500)throw new Error('Export your 500 saved test images before adding more.');
-        job={id:input.jobId,phase:'opening-meesho',sourceUrl:input.sourceUrl,callerTabId,originalName:String(input.file.name||'image').replace(/[\x00-\x1f]/g,'').slice(0,150),remoteName:input.listing?.filename||globalThis.BrowserTestMeesho.uniqueName(input.file.type,new Date(this.now()).toISOString(),input.jobId),mime:input.file.type,uploadAttempted:false,linkRequested:false,...(input.listing?{listing:input.listing,staged:true}:{})};await this.write(job);await this.open(job);const code=input.listing||input.mirrorCode;await this.send(job,{...input.file,name:job.remoteName},code);return await this.finish(job,code);
+        job={id:input.jobId,phase:'opening-meesho',sourceUrl:input.sourceUrl,callerTabId,originalName:input.listing?.originalName??String(input.file.name||'image').replace(/[\x00-\x1f]/g,'').slice(0,150),remoteName,mime:input.file.type,uploadAttempted:false,linkRequested:false,...(input.listing?{listing:input.listing,staged:true}:{})};await this.write(job);await this.open(job);const code=input.listing||input.mirrorCode;await this.send(job,{...input.file,name:job.remoteName},code);return await this.finish(job,code);
       }catch(error){if(job){job.phase=job.uploadAttempted?'needs-resume':'failed-before-upload';job.error=error.message;await this.write(job);}throw error;}finally{this.active=null;}
     }
     async resume(id,callerTabId,code,selectPage){if(this.active)throw new Error('An upload is already running.');this.active=id;let job;
