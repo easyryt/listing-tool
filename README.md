@@ -28,6 +28,8 @@ Connect an [Upstash Redis database](https://vercel.com/marketplace/upstash/upsta
 
 Install **Web Camera 1.0.6 or newer** on Android. On Claims, click **Connect phone** and scan the QR inside Web Camera. Keep the app open and both devices on the same Wi-Fi. Start or stop recording, take a photo, or control the flashlight from either device. Review captures on the laptop and attach the originals. Hosted pairing starts from the website with no extra service on the laptop.
 
+**Web Camera 1.0.7** adds a live view in the hosted Claims camera dialog. Record and take photos from the controls below the feed. The phone captures the original MP4 or JPEG and sends it to Claims for review.
+
 The Android app accepts `https://listing-tool-three.vercel.app` by default. To test a preview or a custom domain, build the APK with `EXPO_PUBLIC_PHONE_CAMERA_ORIGIN` set to that exact HTTPS origin. Use a preview accessible to both devices.
 
 To test locally with the hosted protocol, run `npx next dev` and use a trusted HTTPS address both devices can reach. The development server keeps the pairing in memory. If Claims stays on `localhost` and the phone connects through a reverse proxy, set `PHONE_CAMERA_DEV_ORIGIN` on the development server to that proxy’s HTTPS origin. The proxy must preserve the public hostname in the `Host` header.

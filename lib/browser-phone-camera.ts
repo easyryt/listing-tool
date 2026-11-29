@@ -6,7 +6,7 @@ export const cameraLimits = { video: MAX_VIDEO_BYTES, photo: MAX_PHOTO_BYTES };
 export type CameraKind = keyof typeof cameraLimits;
 export type CameraCommand = "start" | "stop" | "photo" | "torch" | "review" | "accepted";
 export type CameraNotice =
-  | { type: "ready"; mp4: boolean; torch: boolean }
+  | { type: "ready"; mp4: boolean; torch: boolean; preview?: boolean }
   | { type: "recording" }
   | { type: "torch"; enabled: boolean }
   | { type: "error"; message: string }

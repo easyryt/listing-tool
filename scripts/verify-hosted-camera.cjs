@@ -19,8 +19,9 @@ test('the hosted QR authorizes a native phone to answer but keeps the controller
   const host = 'listing-tool-three.vercel.app';
   const sameOrigin = { Origin: origin, 'Sec-Fetch-Site': 'same-origin' };
   const crossOrigin = { Origin: 'https://another.example', 'Sec-Fetch-Site': 'cross-site' };
-  const offer = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
-  const answer = `${offer}a=setup:active\r\n`;
+  const legacyOffer = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+  const offer = `${legacyOffer}m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=recvonly\r\n`;
+  const answer = `${offer.replace('a=recvonly', 'a=sendonly')}a=setup:active\r\n`;
   const send = (action, fields, headers = {}) => POST(new Request(`${origin}/api/phone-camera/pair`, {
     method: 'POST',
     headers: { Host: host, 'Content-Type': 'application/json', ...headers },
@@ -59,4 +60,6 @@ test('the hosted QR authorizes a native phone to answer but keeps the controller
   assert.equal((await polled.json()).sdp, answer);
   assert.equal((await send('close', controller, sameOrigin)).status, 200);
   assert.equal((await send('offer', phone)).status, 404);
+  assert.equal((await send('create', { sdp: 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\n' }, sameOrigin)).status, 400);
+  assert.equal((await send('create', { sdp: legacyOffer }, sameOrigin)).status, 201);
 });

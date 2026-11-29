@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Flashlight, QrCode, Smartphone, Square, Video } from "lucide-react";
 import { EVIDENCE_LABELS, type EvidenceRole } from "@/lib/meesho-claims";
 import { cameraChannel, cameraChunkBytes, cameraLimits, localCameraSdp, pairRequest, type CameraCommand, type CameraKind, type CameraNotice } from "@/lib/browser-phone-camera";
@@ -22,7 +22,7 @@ type Session = {
 
 const stateText: Record<Phase, string> = {
   idle: "Connect your phone camera", preparing: "Preparing pairing code…", waiting: "Scan with your phone",
-  connecting: "Waiting for the phone camera…", ready: "Phone ready. Check the framing on the phone.", starting: "Starting recording…",
+  connecting: "Waiting for the phone camera…", ready: "Phone ready", starting: "Starting recording…",
   recording: "Recording on the phone", receiving: "Receiving the capture…", review: "Review the capture before attaching it.",
 };
 
@@ -44,6 +44,14 @@ export default function ClaimBrowserCamera({ available, disabled, onBusyChange, 
   const [torch, setTorch] = useState<boolean>();
   const [capture, setCapture] = useState<Capture | null>(null);
   const [saving, setSaving] = useState(false);
+  const [previewSupported, setPreviewSupported] = useState(false);
+  const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const previewRef = useCallback((video: HTMLVideoElement | null) => {
+    if (!video || !previewStream) return;
+    video.srcObject = previewStream;
+    return () => { video.srcObject = null; };
+  }, [previewStream]);
 
   const busy = ["starting", "recording", "receiving", "review"].includes(phase) || !!capture || saving;
   const connected = ["ready", "starting", "recording", "receiving", "review"].includes(phase);
@@ -62,6 +70,9 @@ export default function ClaimBrowserCamera({ available, disabled, onBusyChange, 
     setPhase("idle");
     setQr("");
     setTorch(undefined);
+    setPreviewSupported(false);
+    setPreviewStream(null);
+    setPreviewPlaying(false);
     setError(message);
   }
 
@@ -75,8 +86,20 @@ export default function ClaimBrowserCamera({ available, disabled, onBusyChange, 
     if (typeof RTCPeerConnection === "undefined") { setError("Open Claims in a current version of Chrome or Edge."); return; }
     const peer = new RTCPeerConnection();
     const channel = peer.createDataChannel(cameraChannel);
+    peer.addTransceiver("video", { direction: "recvonly" });
     const session: Session = { peer, channel, cancel: new AbortController(), reviewing: false };
     active.current = session;
+    peer.ontrack = ({ track }) => {
+      if (active.current !== session || track.kind !== "video") return;
+      setPreviewPlaying(false);
+      setPreviewStream(new MediaStream([track]));
+      track.addEventListener("ended", () => {
+        if (active.current === session) {
+          setPreviewStream(null);
+          setPreviewPlaying(false);
+        }
+      }, { once: true });
+    };
     setPhase("preparing");
     channel.binaryType = "arraybuffer";
     let incoming: { kind: CameraKind; bytes: number; received: number; chunks: ArrayBuffer[] } | null = null;
@@ -107,6 +130,7 @@ export default function ClaimBrowserCamera({ available, disabled, onBusyChange, 
           clearTimeout(session.timeout);
           setQr("");
           setMp4(message.mp4);
+          setPreviewSupported(message.preview === true);
           setTorch(message.torch ? false : undefined);
           setPhase("ready");
           break;
@@ -242,8 +266,14 @@ export default function ClaimBrowserCamera({ available, disabled, onBusyChange, 
       {capture.kind === "photo" ? <ClaimPhonePhotoReview key={capture.take} photo={capture} locked={saving || disabled} attached={false}
         destination={target === "video" ? undefined : target} onFinish={finish} />
         : <ClaimPhoneTakeReview key={capture.take} video={capture} busy={saving || disabled} attached={false} canTrim={false} onFinish={finish} />}
-    </div> : <div className="mx-auto flex min-h-[55dvh] max-w-lg flex-col items-center justify-center gap-4 text-center">
-      <p role="status" className="font-medium">{stateText[phase]}</p>
+    </div> : <div className={`mx-auto flex min-h-[55dvh] flex-col items-center justify-center gap-4 text-center ${previewStream ? "max-w-5xl" : "max-w-lg"}`}>
+      {previewStream && <video ref={previewRef} autoPlay muted playsInline aria-label="Live view from the phone camera"
+        onPlaying={() => setPreviewPlaying(true)} onWaiting={() => setPreviewPlaying(false)}
+        className="max-h-[62dvh] w-full rounded-2xl bg-slate-950 object-contain" />}
+      <p role="status" className="font-medium">{phase === "ready" && previewPlaying ? "Live phone camera" : stateText[phase]}</p>
+      {connected && !previewPlaying && <p className="text-sm text-slate-300">
+        {previewSupported || previewStream ? "Waiting for the live feed…" : "Use Web Camera 1.0.7 or newer on Android for live preview."}
+      </p>}
       {qr && <div className="space-y-3 rounded-2xl bg-white p-5 text-slate-800">
         {/* eslint-disable-next-line @next/next/no-img-element -- The pairing endpoint returns a PNG data URL. */}
         <img src={qr} width={240} height={240} className="mx-auto" alt="QR code to connect the phone camera" />
