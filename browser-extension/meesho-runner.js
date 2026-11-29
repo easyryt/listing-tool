@@ -6,13 +6,25 @@
     async write(job){job.updatedAt=new Date(this.now()).toISOString();const s=await this.state();s.jobs[job.id]={...job};const done=Object.values(s.jobs).filter(j=>j.phase==='complete').sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt));while(Object.keys(s.jobs).length>30&&done.length)delete s.jobs[done.shift().id];await this.chrome.storage.local.set({[this.jobsKey]:s.jobs});}
     async get(id){return(await this.state()).jobs[id]||null;}
     async list(){return(await this.state()).records;}
-    async check(job){const tab=await this.chrome.tabs.get(job.tabId);if(!globalThis.BrowserTestMeesho.isUpload(tab.url)||tab.url!==job.sourceUrl||(tab.pendingUrl&&tab.pendingUrl!==job.sourceUrl))throw new Error('Keep the tab on its original Meesho Image Bulk Upload page.');return tab;}
+    async check(job){
+      const tab=await globalThis.BrowserTestMeesho.findUploadTab(this.chrome,job);
+      if(!tab)throw new Error('Keep the tab on its original Meesho Image Bulk Upload page.');
+      return tab;
+    }
     async script(job,func,args=[]){await this.check(job);return(await this.chrome.scripting.executeScript({target:{tabId:job.tabId},func,args}))[0]?.result;}
     async open(job){
       let saved=(await this.chrome.storage.local.get(this.tabKey))[this.tabKey];let tab,resetMarker='';
       if(!saved){const old=Object.values((await this.state()).jobs).filter(j=>j.id!==job.id&&j.phase==='complete'&&j.sourceUrl===job.sourceUrl&&j.tabId).sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''))[0];if(old)saved={tabId:old.tabId,sourceUrl:old.sourceUrl,jobId:old.id};}
-      if(saved?.jobId&&saved.jobId!==job.id){const previous=await this.get(saved.jobId);if(previous?.uploadAttempted&&previous.phase!=='complete')throw new Error('The previous Meesho upload is still uncertain. Check its saved upload before reusing the tab. No new image was supplied.');}
-      if(saved?.tabId){try{const found=await this.chrome.tabs.get(saved.tabId);if(globalThis.BrowserTestMeesho.isUpload(found.url)&&found.url===saved.sourceUrl&&found.url===job.sourceUrl)tab=found;}catch{}}
+      if(saved?.jobId&&saved.jobId!==job.id){
+        const previous=await this.get(saved.jobId);
+        if(previous?.uploadAttempted&&previous.phase!=='complete'){
+          if(await globalThis.BrowserTestMeesho.findUploadTab(this.chrome,previous)){
+            throw new Error(`Check the saved Meesho upload for ${previous.originalName||previous.remoteName} before starting another image.`);
+          }
+          saved=undefined;
+        }
+      }
+      if(saved?.sourceUrl===job.sourceUrl)tab=await globalThis.BrowserTestMeesho.findUploadTab(this.chrome,saved);
       if(tab){
         job.tabId=tab.id;await this.write(job);
         resetMarker=job.id;
@@ -83,7 +95,7 @@
         if(!job.uploadAttempted){
           if(selectPage){const sourceUrl=await selectPage();if(sourceUrl!==job.sourceUrl){job.sourceUrl=sourceUrl;delete job.tabId;await this.write(job);}}
           await this.open(job);await this.send(job,{name:job.remoteName,type:job.mime},code);
-        }else{try{await this.check(job);}catch{throw new Error('The original Meesho seller tab is unavailable. Upload status is uncertain; automatic re-upload is blocked.');}}
+        }else{try{await this.check(job);}catch{throw new Error('The original Meesho seller tab is unavailable. Check Meesho for the image, then select the file again if it needs to be uploaded.');}}
         return await this.finish(job,code);
       }catch(error){if(job){job.phase=job.uploadAttempted?'needs-resume':'failed-before-upload';job.error=error.message;await this.write(job);}throw error;}finally{this.active=null;}
     }

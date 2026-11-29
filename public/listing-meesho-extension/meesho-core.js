@@ -3,6 +3,13 @@
   const supplierOrigin='https://supplier.meesho.com';
   const supplierEntryPage=`${supplierOrigin}/panel/v3/new/cataloging/motiw/images-bulk-upload`;
   function isUpload(value){try{const u=new URL(value);return u.origin==='https://supplier.meesho.com'&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/panel\/v3\/new\/cataloging\/[a-zA-Z0-9_-]+\/images-bulk-upload$/.test(u.pathname);}catch{return false;}}
+  async function findUploadTab(chrome,{tabId,sourceUrl}){
+    if(!Number.isInteger(tabId)||!isUpload(sourceUrl))return null;
+    try{
+      const tab=await chrome.tabs.get(tabId);
+      return tab.url===sourceUrl&&(!tab.pendingUrl||tab.pendingUrl===sourceUrl)?tab:null;
+    }catch{return null;}
+  }
   function sellerUploadPage(value){
     try{
       const url=new URL(value);
@@ -94,5 +101,5 @@
     if(uploadedName!==filename)throw new Error('Meesho returned a link for a different image.');
     return{url};
   }
-  globalThis.BrowserTestMeesho={isUpload,resolveSellerPage,imageLink,validImageFilename,uniqueName,uploadedImageLinks,findUploadedFile};
+  globalThis.BrowserTestMeesho={isUpload,findUploadTab,resolveSellerPage,imageLink,validImageFilename,uniqueName,uploadedImageLinks,findUploadedFile};
 })();

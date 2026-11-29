@@ -12,7 +12,10 @@
       const previous=(await this.chrome.storage.session.get(imageKey))[imageKey];
       if(previous&&previous.id!==record.id){
         const jobs=(await this.chrome.storage.local.get('listingMeeshoJobs')).listingMeeshoJobs||{};
-        if(jobs[previous.id]?.uploadAttempted&&jobs[previous.id].phase!=='complete')throw new Error('Check the previous saved upload before selecting another image.');
+        const job=jobs[previous.id];
+        if(job?.uploadAttempted&&job.phase!=='complete'&&await globalThis.BrowserTestMeesho.findUploadTab(this.chrome,job)){
+          throw new Error(`Check the saved upload for ${job.originalName||job.remoteName} before selecting another image.`);
+        }
       }
       // A binary string fits a 4 MB image within Chrome's 10 MB session-memory limit.
       let binary='';for(let offset=0;offset<bytes.length;offset+=32768)binary+=String.fromCharCode(...bytes.subarray(offset,offset+32768));

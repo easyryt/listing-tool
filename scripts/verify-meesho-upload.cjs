@@ -197,6 +197,43 @@ test("an existing Meesho row with the same filename is ignored across retries",a
   assert.equal((await runner.find(saved)).url,newUrl);
   assert.equal(clicks,1);
 });
+test("an unfinished upload protects its original tab and releases the queue when the tab is gone",async()=>{
+  const context=loadMeeshoExtension("drive-core.js","meesho-core.js","listing-core.js","listing-browser-stage.js","meesho-runner.js");
+  const origin="https://listing-tool-three.vercel.app",sourceUrl=sellerPage("seller-a");
+  const previous={id:crypto.randomUUID(),tabId:5,sourceUrl,originalName:"Sup 1.png",uploadAttempted:true,phase:"needs-resume"};
+  const tabs=new Map([[5,{id:5,url:sourceUrl,status:"complete"}]]);
+  const local={listingMeeshoJobs:{[previous.id]:previous},listingMeeshoUploadTab:{jobId:previous.id,tabId:5,sourceUrl}};
+  const session={listingSelectedImage:{id:previous.id,binary:"old image"}};
+  const storage=data=>({get:async()=>data,set:async values=>Object.assign(data,values)});
+  const chromeApi={
+    storage:{local:storage(local),session:storage(session)},
+    tabs:{
+      get:async id=>{if(!tabs.has(id))throw new Error("Tab closed");return tabs.get(id);},
+      create:async ({url})=>{const tab={id:6,url,status:"complete"};tabs.set(tab.id,tab);return tab;},
+      reload:async()=>assert.fail("An unfinished upload tab must not be reloaded"),
+    },
+    scripting:{executeScript:async()=>[{result:true}]},
+  };
+  context.crypto=crypto.webcrypto;
+  context.atob=atob;
+  const staging=new context.BrowserTestListingBrowserStage({chromeApi});
+  const runner=new context.BrowserTestMeeshoRunner({
+    chromeApi,namespace:"listingMeesho",upload:async()=>assert.fail("Checking the old job must never resend it"),
+  });
+  const bytes=makePng(),jobId=crypto.randomUUID();
+  const input={jobId,target,sha256:crypto.createHash("sha256").update(bytes).digest("hex"),file:{name:"Sup 2.png",type:"image/png",base64:bytes.toString("base64")}};
+  const next={id:jobId,sourceUrl};
+  await assert.rejects(staging.prepare(input,origin),/saved upload for Sup 1\.png/);
+  await assert.rejects(runner.open(next),/saved Meesho upload for Sup 1\.png/);
+  assert.equal(session.listingSelectedImage.id,previous.id);
+  tabs.delete(5);
+  await assert.rejects(runner.resume(previous.id,9),/original Meesho seller tab is unavailable/);
+  assert.equal((await staging.prepare(input,origin)).filename,"Sup 2.png");
+  await runner.open(next);
+  assert.equal(session.listingSelectedImage.id,jobId);
+  assert.equal(next.tabId,6);
+  assert.equal((await runner.get(previous.id)).phase,"needs-resume");
+});
 test("a renaming extension gets an update message before it can upload",async()=>{
   const {client,calls}=clientFixture({renamesImages:true});
   await client.startMeeshoUpload(new File([makePng()],"1.png",{type:"image/png"}),target,"");
@@ -349,7 +386,7 @@ test("saved retries can change the seller before file dispatch only",async()=>{
   assert.equal(sends,1);
   job.uploadAttempted=true;
   runner.check=async()=>{throw new Error('The original tab changed.');};
-  await assert.rejects(runner.resume(job.id,1,undefined,select),/automatic re-upload is blocked/);
+  await assert.rejects(runner.resume(job.id,1,undefined,select),/original Meesho seller tab is unavailable/);
   assert.equal(sends,1);
   assert.equal(lookups,1);
   const {BrowserTestMeeshoNative}=loadMeeshoExtension('meesho-core.js','meesho-native.js');

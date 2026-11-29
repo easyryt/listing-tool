@@ -6,7 +6,7 @@ The custom Chrome extension reuses one extension-owned Meesho Image Bulk Upload 
 
 ## Connect the extension
 
-Install or update to **Browser AI Test 0.12.4** using the ZIP linked under Product images. Keep one copy enabled and grant it site access to the listing site and the Meesho Supplier Panel in Chrome. The listing page checks the connection automatically and shows the result before image selection. When Chrome makes the extension available in an open tab, the page checks again.
+Install or update to **Browser AI Test 0.12.5** using the ZIP linked under Product images. Keep one copy enabled and grant it site access to the listing site and the Meesho Supplier Panel in Chrome. The listing page checks the connection automatically and shows the result before image selection. When Chrome makes the extension available in an open tab, the page checks again.
 
 ## Choose your seller account
 
@@ -47,7 +47,7 @@ Open **Create variants** or **Batch preview** for a general product and use **Ch
 
 Review each file, preview and target variant before uploading. You can change the target in the preview. Missing, duplicate, removed or busy targets stop the batch before any file is queued. Unselected variants retain their current main image. Only each selected variant's Image 1 override changes; Images 2–4 retain their existing values and inheritance.
 
-Uploads run serially through one extension-owned Meesho tab. Between confirmed uploads the tab reloads to clear the previous file selection. An uncertain previous upload must be recovered before that tab can be reused. The tab handle persists across extension service-worker restarts; a closed completed tab is replaced once. Save the regular product batch to commit the new links to MongoDB.
+Uploads run serially through one extension-owned Meesho tab. Between confirmed uploads the tab reloads to clear the previous file selection. While an unfinished upload's Meesho page is still open, use its saved upload check first. If the original tab is gone, the next file selected opens a new tab. Check Meesho for the previous image before selecting it again. Save the regular product batch to commit the new links to MongoDB.
 
 ## Saved phone products and charms
 
@@ -62,7 +62,7 @@ The phone catalog and design 359 charm page were checked in Chrome. The shared u
 ## Setup
 
 1. Open **https://listing-tool-three.vercel.app** in Chrome after redeploying the updated frontend. Local development at **http://localhost:3000** or **http://127.0.0.1:3000** also works. Use `npm run dev`, or `npm run dev:webpack` if Turbopack’s CSS worker fails on this computer.
-2. Update and reload **Browser AI Test — Local Listing Assistant** in `chrome://extensions`. Confirm **0.12.4** and grant access to the deployed listing domain and Meesho Supplier Panel.
+2. Update and reload **Browser AI Test — Local Listing Assistant** in `chrome://extensions`. Confirm **0.12.5** and grant access to the deployed listing domain and Meesho Supplier Panel.
 3. For a fresh installation, use **Load unpacked** with this repository’s `browser-extension` folder. A distributable ZIP is served at **/listing-meesho-extension.zip**. Keep one extension copy enabled.
 4. Open the listing page and check for the connected status under **Product images**. Choose **Upload to Meesho** to open the Meesho tab automatically.
 
