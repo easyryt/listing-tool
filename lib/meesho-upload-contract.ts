@@ -24,7 +24,8 @@ export function matchingMeeshoReceipt(receipt: MeeshoReceipt, expected: { id: st
     const match = url.pathname.match(/^\/cataloging\/\d+\/([^/]+)$/);
     if (!match) return false;
     const filename = decodeURIComponent(match[1]);
-    return !/[\x00-\x1f\x7f\\/]/.test(filename) && /\.(png|jpe?g)$/i.test(filename) && filename === expected.filename;
+    if (/[\x00-\x1f\x7f\\/]/.test(filename) || !/\.(png|jpe?g)$/i.test(filename)) return false;
+    return filename === expected.filename || filename === expected.filename.replaceAll(" ", "");
   } catch { return false; }
 }
 export function canApplyMeeshoReceipt(receipt: MeeshoReceipt, expected: Parameters<typeof matchingMeeshoReceipt>[1], currentValue: string, initialValue: string) {

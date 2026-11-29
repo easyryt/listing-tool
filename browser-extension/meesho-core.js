@@ -80,25 +80,29 @@
   }
   function imageLink(value){return parsedImageLink(value)?.url??null;}
   function uniqueName(type,iso,id){if(!['image/png','image/jpeg'].includes(type))throw new Error('Meesho accepts PNG or JPG images.');return 'browser-ai-meesho-test-'+iso.replace(/\D/g,'').slice(0,14)+'-'+id.slice(0,8)+(type==='image/png'?'.png':'.jpg');}
-  function uploadedImageRows(doc,filename){
+  function uploadedImageRows(doc){
     return [...doc.querySelectorAll('table[aria-label="Uploaded image links"] tbody tr')]
       .filter(row=>row.getClientRects().length)
-      .map(row=>[...row.querySelectorAll('td')])
-      .filter(cells=>cells.some(cell=>cell.textContent?.trim()===filename.trim()||cell.innerText.trim()===filename.trim()))
-      .map(cells=>cells.map(cell=>parsedImageLink(cell.innerText.trim())).filter(Boolean));
+      .map(row=>[...row.querySelectorAll('td')]);
   }
-  function uploadedImageLinks(doc,filename){
-    return [...new Set(uploadedImageRows(doc,filename).flat().map(link=>link.url))];
+  function linksInCells(cells){
+    return cells.map(cell=>parsedImageLink(cell.innerText.trim())).filter(Boolean);
+  }
+  function uploadedImageLinks(doc){
+    return [...new Set(uploadedImageRows(doc).flatMap(linksInCells).map(link=>link.url))];
   }
   function findUploadedFile(doc,filename,previousLinks=[]){
-    const rows=uploadedImageRows(doc,filename)
-      .map(links=>links.filter(link=>!previousLinks.includes(link.url)))
+    const title=filename.trim();
+    const rows=uploadedImageRows(doc)
+      .filter(cells=>cells.some(cell=>cell.textContent?.trim()===title||cell.innerText.trim()===title))
+      .map(cells=>linksInCells(cells).filter(link=>!previousLinks.includes(link.url)))
       .filter(links=>links.length);
     if(rows.length>1)throw new Error('Multiple Meesho rows match this image. No link was selected.');
     if(!rows.length)return null;
     if(rows[0].length!==1)return null;
     const [{url,filename:uploadedName}]=rows[0];
-    if(uploadedName!==filename)throw new Error('Meesho returned a link for a different image.');
+    // Meesho can remove spaces from the URL while keeping the original title.
+    if(uploadedName!==filename&&uploadedName!==filename.replaceAll(' ',''))throw new Error('Meesho returned a link for a different image.');
     return{url};
   }
   globalThis.BrowserTestMeesho={isUpload,findUploadTab,resolveSellerPage,imageLink,validImageFilename,uniqueName,uploadedImageLinks,findUploadedFile};

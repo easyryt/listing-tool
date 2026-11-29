@@ -6,7 +6,7 @@ The custom Chrome extension reuses one extension-owned Meesho Image Bulk Upload 
 
 ## Connect the extension
 
-Install or update to **Browser AI Test 0.12.5** using the ZIP linked under Product images. Keep one copy enabled and grant it site access to the listing site and the Meesho Supplier Panel in Chrome. The listing page checks the connection automatically and shows the result before image selection. When Chrome makes the extension available in an open tab, the page checks again.
+Install or update to **Browser AI Test 0.12.6** using the ZIP linked under Product images. Keep one copy enabled and grant it site access to the listing site and the Meesho Supplier Panel in Chrome. The listing page checks the connection automatically and shows the result before image selection. When Chrome makes the extension available in an open tab, the page checks again.
 
 ## Choose your seller account
 
@@ -62,7 +62,7 @@ The phone catalog and design 359 charm page were checked in Chrome. The shared u
 ## Setup
 
 1. Open **https://listing-tool-three.vercel.app** in Chrome after redeploying the updated frontend. Local development at **http://localhost:3000** or **http://127.0.0.1:3000** also works. Use `npm run dev`, or `npm run dev:webpack` if Turbopack’s CSS worker fails on this computer.
-2. Update and reload **Browser AI Test — Local Listing Assistant** in `chrome://extensions`. Confirm **0.12.5** and grant access to the deployed listing domain and Meesho Supplier Panel.
+2. Update and reload **Browser AI Test — Local Listing Assistant** in `chrome://extensions`. Confirm **0.12.6** and grant access to the deployed listing domain and Meesho Supplier Panel.
 3. For a fresh installation, use **Load unpacked** with this repository’s `browser-extension` folder. A distributable ZIP is served at **/listing-meesho-extension.zip**. Keep one extension copy enabled.
 4. Open the listing page and check for the connected status under **Product images**. Choose **Upload to Meesho** to open the Meesho tab automatically.
 
@@ -82,7 +82,7 @@ Version 0.8.0 was deliberately local-only: its content script could not connect 
 
 ## Matching and progress
 
-- Each operation binds a unique job ID, product/variant row ID, image slot, file fingerprint, and the original filename. The extension supplies that exact name to Meesho and checks for a new matching link.
+- Each operation binds a unique job ID, product/variant row ID, image slot, file fingerprint, and the original filename. The extension supplies that exact name to Meesho. A matching title can have a URL without spaces, such as `Sup 1.png` with a URL ending in `Sup1.png`.
 - Only the exact corresponding row from Meesho’s **Uploaded image links** table is accepted. A link from another operation, slot, product or filename is rejected.
 - Multiple selected slots queue serially. Parent/variant image inheritance remains part of the existing listing behavior; unrelated rows are never filled by the upload control.
 - The bar represents confirmed **upload-and-link workflow stages**, rather than invented network-byte percentages. It advances while staging, opening Meesho, supplying the image, verifying the result, and copying/applying the URL. It reaches **100% only after the bound field contains the confirmed URL**.

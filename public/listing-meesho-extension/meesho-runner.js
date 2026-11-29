@@ -56,7 +56,7 @@
             const input=document.querySelector('#imageBulkUploadGetFile');
             const button=[...document.querySelectorAll('button')].find(e=>e.getClientRects().length&&e.innerText.trim()==='Get Image Link');
             if(input?.files?.length!==1||input.files[0].name!==name||!button||button.disabled)return null;
-            return keepOriginal?globalThis.BrowserTestMeesho.uploadedImageLinks(document,name):[];
+            return keepOriginal?globalThis.BrowserTestMeesho.uploadedImageLinks(document):[];
           },[job.remoteName,keepsOriginalName]);
           if(previousLinks){
             job.previousImageLinks=previousLinks;job.linkRequested=true;await this.write(job);

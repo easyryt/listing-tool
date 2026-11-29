@@ -20,6 +20,16 @@ test("a link can fill only its exact job, product, image slot, filename and fing
   assert.equal(contract.canApplyMeeshoReceipt(receipt,e,"old-value","old-value"),true);
   assert.equal(contract.canApplyMeeshoReceipt(receipt,e,receipt.url,"old-value"),true);
 });
+test("Meesho links with stripped spaces retain the original filename and exact destination",()=>{
+  const e={...expected(),filename:"Sup 1.png",target:{rowId:"parent-123",field:"image2"}};
+  const receipt={...e,url:imageUrl("Sup1.png",1795973469826)};
+  assert.equal(contract.canApplyMeeshoReceipt(receipt,e,"",""),true);
+  for(const url of [imageUrl("Sup2.png"),imageUrl("Sup-1.png"),imageUrl("Sup1.jpeg"),imageUrl("folder/Sup1.png")]){
+    assert.equal(contract.matchingMeeshoReceipt({...receipt,url},e),false);
+  }
+  assert.equal(contract.matchingMeeshoReceipt({...receipt,filename:"Sup1.png"},e),false);
+  assert.equal(contract.matchingMeeshoReceipt({...receipt,target:{...e.target,field:"image3"}},e),false);
+});
 test("staged images are immutable, operation-authorized, and fingerprint checked before native upload",async t=>{
   const dir=await fsp.mkdtemp(path.join(os.tmpdir(),"listing-meesho-"));
   t.after(async()=>{const resolved=path.resolve(dir);assert.ok(resolved.startsWith(path.resolve(os.tmpdir())+path.sep));await fsp.rm(resolved,{recursive:true,force:true});});
@@ -62,7 +72,7 @@ function clientFixture(options={}){
     if(m.type==="listing-meesho-account"){calls.push({type:"account"});reply(options.accountError?{ok:false,error:options.accountError}:{sourceUrl:sellerPage("seller-a")});return;}
     if(m.type==="listing-meesho-prepare"){const bytes=Buffer.from(m.file.base64,"base64"),descriptor={id:m.jobId,target:m.target,type:m.file.type,originalName:m.file.name,mode:"browser",bytes:bytes.length,token:"c".repeat(64),sha256:crypto.createHash("sha256").update(bytes).digest("hex"),filename:options.renamesImages?`browser-ai-meesho-test-20261102000000-${m.jobId.slice(0,8)}.png`:m.file.name};staged.set(m.jobId,descriptor);calls.push({type:"browser-stage",id:m.jobId,target:m.target});reply({staged:descriptor});return;}
     if(m.type==="listing-meesho-status"){reply({job:{id:m.jobId,phase:"finding-file"}});return;}
-    if(m.type==="listing-meesho-start"){calls.push({type:"upload",id:m.jobId,sourceUrl:m.sourceUrl,target:m.listing.target,origin:m.listing.origin,mode:m.listing.mode});active++;maxActive=Math.max(maxActive,active);const complete=()=>{active--;const s=staged.get(m.jobId),record={id:m.jobId,filename:s.filename,sha256:s.sha256,target:options.wrongTarget?{...s.target,field:"image4"}:s.target,url:imageUrl(s.filename)};reply({job:{id:m.jobId,phase:"complete",record}});};if(options.hold)waiting.push(complete);else complete();}
+    if(m.type==="listing-meesho-start"){calls.push({type:"upload",id:m.jobId,sourceUrl:m.sourceUrl,target:m.listing.target,origin:m.listing.origin,mode:m.listing.mode});active++;maxActive=Math.max(maxActive,active);const complete=()=>{active--;const s=staged.get(m.jobId),record={id:m.jobId,filename:s.filename,sha256:s.sha256,target:options.wrongTarget?{...s.target,field:"image4"}:s.target,url:imageUrl(options.cdnStripsSpaces?s.filename.replaceAll(" ",""):s.filename)};reply({job:{id:m.jobId,phase:"complete",record}});};if(options.hold)waiting.push(complete);else complete();}
   };
   doc.addEventListener("listing-meesho-request",handleRequest);
   doc.addEventListener("listing-meesho-routed-request",handleRequest);
@@ -172,12 +182,14 @@ test("Chrome sends the original filename and bytes to Meesho",async()=>{
     assert.equal(contract.matchingMeeshoReceipt(receipt,receipt),true);
   }
 });
-test("an existing Meesho row with the same filename is ignored across retries",async()=>{
+test("a saved upload accepts the new space-stripped link and ignores earlier URLs across retries",async()=>{
   const context=loadMeeshoExtension("meesho-core.js","meesho-runner.js");
-  const sourceUrl=sellerPage("seller-a"),filename="Sup 1.png",previousUrl=imageUrl(filename),newUrl=imageUrl(filename,456);
+  const sourceUrl=sellerPage("seller-a"),filename="Sup 1.png";
+  const previousUrl=imageUrl(filename),collisionUrl=imageUrl("Sup1.png",234),newUrl=imageUrl("Sup1.png",1795973469826);
   const rows=[];
-  const addRow=url=>rows.push({getClientRects:()=>[{}],querySelectorAll:()=>[{innerText:filename},{innerText:url}]});
+  const addRow=(url,title=filename)=>rows.push({getClientRects:()=>[{}],querySelectorAll:()=>[{innerText:title},{innerText:url}]});
   addRow(previousUrl);
+  addRow(collisionUrl,"Sup1.png");
   let clicks=0,time=0;
   const button={getClientRects:()=>[{}],innerText:"Get Image Link",click:()=>clicks++};
   context.document={querySelector:()=>({files:[{name:filename}]}),querySelectorAll:selector=>selector==="button"?[button]:selector.startsWith("table")?rows:[]};
@@ -192,7 +204,9 @@ test("an existing Meesho row with the same filename is ignored across retries",a
   runner.write=async job=>{saved=structuredClone(job);};
   await assert.rejects(runner.find(job),/has not confirmed this image link/);
   assert.equal(clicks,1);
-  assert.deepEqual(Array.from(saved.previousImageLinks),[previousUrl]);
+  assert.deepEqual(Array.from(saved.previousImageLinks),[previousUrl,collisionUrl]);
+  addRow(collisionUrl);
+  assert.equal(context.BrowserTestMeesho.findUploadedFile(context.document,filename,saved.previousImageLinks),null);
   addRow(newUrl);
   assert.equal((await runner.find(saved)).url,newUrl);
   assert.equal(clicks,1);
@@ -433,7 +447,7 @@ test("bulk validation is atomic: invalid files, excess files or occupied slots q
   for(let n=0;n<100&&!held.waiting.length;n++)await new Promise(r=>setTimeout(r,5));held.waiting.shift()();await existing;
 });
 test("one four-file selection produces four serial, slot-bound uploads and aggregate 100 only after all fields are filled",async()=>{
-  const f=clientFixture(),rowId="bulk-parent",values={image1:"old-main",image2:"old-2",image3:"old-3",image4:"old-4"};
+  const f=clientFixture({cdnStripsSpaces:true}),rowId="bulk-parent",values={image1:"old-main",image2:"old-2",image3:"old-3",image4:"old-4"};
   const slots=imageSet.arrangeProductImages(["Sup 2.png","1.png","Sup 3.png","Sup 1.png"].map(name=>new File([makePng()],name,{type:"image/png"})));
   const ticket=f.client.startMeeshoImageSet(rowId,slots.map((file,n)=>({field:imageSet.PRODUCT_IMAGE_SLOTS[n],file})),values);assert.equal(ticket.jobs.length,4);
   await ticket.finished;assert.equal(f.maxActive(),1);assert.equal(f.calls.filter(c=>c.type==="upload").length,4);
@@ -441,7 +455,7 @@ test("one four-file selection produces four serial, slot-bound uploads and aggre
   assert.ok(f.calls.filter(c=>c.type==='upload').every(c=>c.sourceUrl===sellerPage('seller-a')));
   const read=entry=>f.client.getMeeshoUpload({rowId,field:entry.field});
   assert.equal(imageSet.imageSetProgress(ticket.jobs,read,values).percent,95);assert.equal(new Set(ticket.jobs.map(j=>read(j).receipt.url)).size,4);
-  for(const [index,j]of ticket.jobs.entries()){const job=read(j);assert.equal(job.receipt.target.field,imageSet.PRODUCT_IMAGE_SLOTS[index]);assert.equal(job.originalName,slots[index].name);values[j.field]=job.receipt.url;f.client.markMeeshoApplied({rowId,field:j.field},j.id);}
+  for(const [index,j]of ticket.jobs.entries()){const job=read(j);assert.equal(job.receipt.target.field,imageSet.PRODUCT_IMAGE_SLOTS[index]);assert.equal(job.originalName,slots[index].name);assert.equal(job.receipt.filename,slots[index].name);assert.equal(job.receipt.url,imageUrl(slots[index].name.replaceAll(" ","")));values[j.field]=job.receipt.url;f.client.markMeeshoApplied({rowId,field:j.field},j.id);}
   assert.deepEqual(imageSet.imageSetProgress(ticket.jobs,read,values),{completed:4,failed:0,percent:100});
   assert.equal(f.client.getMeeshoUpload({rowId:"another-product",field:"image1"}),null);
   values.image4="newer-manual-link";assert.equal(imageSet.imageSetProgress(ticket.jobs,read,values).percent,98);assert.equal(imageSet.imageSetProgress(ticket.jobs,read,values).completed,3);
