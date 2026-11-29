@@ -11,14 +11,18 @@
       if(!tab)throw new Error('Keep the tab on its original Meesho Image Bulk Upload page.');
       return tab;
     }
-    async script(job,func,args=[]){await this.check(job);return(await this.chrome.scripting.executeScript({target:{tabId:job.tabId},func,args}))[0]?.result;}
+    async script(job,func,args=[]){
+      await this.check(job);
+      const target=globalThis.BrowserTestMeesho.uploadScriptTarget(job);
+      return(await this.chrome.scripting.executeScript({target,func,args}))[0]?.result;
+    }
     async open(job){
       let saved=(await this.chrome.storage.local.get(this.tabKey))[this.tabKey];let tab,resetMarker='';
       if(!saved){const old=Object.values((await this.state()).jobs).filter(j=>j.id!==job.id&&j.phase==='complete'&&j.sourceUrl===job.sourceUrl&&j.tabId).sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''))[0];if(old)saved={tabId:old.tabId,sourceUrl:old.sourceUrl,jobId:old.id};}
       if(saved?.jobId&&saved.jobId!==job.id){
         const previous=await this.get(saved.jobId);
         if(previous?.uploadAttempted&&previous.phase!=='complete'){
-          if(await globalThis.BrowserTestMeesho.findUploadTab(this.chrome,previous)){
+          if(await globalThis.BrowserTestMeesho.findRecoveryTab(this.chrome,previous)){
             throw new Error(`Check the saved Meesho upload for ${previous.originalName||previous.remoteName} before starting another image.`);
           }
           saved=undefined;
@@ -39,16 +43,43 @@
       }await this.delay(400);}throw new Error('Meesho’s upload page did not become ready.');
     }
     async send(job,file,code){job.phase='uploading-image';delete job.error;await this.write(job);
-      const result=await this.upload({tabId:job.tabId,sourceUrl:job.sourceUrl,jobId:job.id,file,code,afterStaging:async()=>{job.staged=true;await this.write(job);},beforeDispatch:async()=>{await this.check(job);job.uploadAttempted=true;await this.write(job);}});
+      const result=await this.upload({
+        tabId:job.tabId,sourceUrl:job.sourceUrl,jobId:job.id,file,code,
+        afterStaging:async()=>{job.staged=true;await this.write(job);},
+        beforeDispatch:async()=>{
+          await this.check(job);
+          if(code?.mode==='browser'){
+            const [page]=await this.chrome.scripting.executeScript({
+              target:{tabId:job.tabId},func:expectedUrl=>location.href===expectedUrl,args:[job.sourceUrl],
+            });
+            if(page?.result!==true||!page.documentId)throw new Error('Meesho’s upload page changed. Retry the saved image.');
+            job.documentId=page.documentId;
+          }
+          job.uploadAttempted=true;
+          await this.write(job);
+          return job.documentId;
+        },
+      });
       if(!result?.dispatched)throw new Error('Chrome did not confirm supplying the selected image.');
     }
     async find(job){
-      await this.check(job);await this.chrome.scripting.executeScript({target:{tabId:job.tabId},files:['meesho-core.js']});
+      await this.check(job);
+      const target=globalThis.BrowserTestMeesho.uploadScriptTarget(job);
+      await this.chrome.scripting.executeScript({target,files:['meesho-core.js']});
       const keepsOriginalName=job.listing?.mode==='browser'&&job.listing.filename===job.listing.originalName;
       const started=this.now();
       while(this.now()-started<90000){
         if(!keepsOriginalName||job.linkRequested){
-          const found=await this.script(job,function meeshoFind(name,expectedUrl,previousLinks){if(location.href!==expectedUrl)throw new Error('The Meesho seller page changed.');return globalThis.BrowserTestMeesho.findUploadedFile(document,name,previousLinks);},[job.remoteName,job.sourceUrl,job.previousImageLinks??[]]);
+          const result=await this.script(job,function meeshoFind(name,expectedUrl,previousLinks){
+            if(location.href!==expectedUrl)return {error:'The Meesho seller page changed.'};
+            try{
+              return {found:globalThis.BrowserTestMeesho.findUploadedFile(document,name,previousLinks)};
+            }catch(error){
+              return {error:error instanceof Error?error.message:'Could not verify the image link on Meesho.'};
+            }
+          },[job.remoteName,job.sourceUrl,job.previousImageLinks??[]]);
+          if(result?.error)throw new Error(result.error);
+          const found=result?.found;
           if(found&&globalThis.BrowserTestMeesho.imageLink(found.url))return found;
         }
         if(!job.linkRequested){
@@ -60,7 +91,17 @@
           },[job.remoteName,keepsOriginalName]);
           if(previousLinks){
             job.previousImageLinks=previousLinks;job.linkRequested=true;await this.write(job);
-            await this.script(job,function meeshoGenerate(expectedUrl){if(location.href!==expectedUrl)throw new Error('The Meesho seller page changed.');const button=[...document.querySelectorAll('button')].find(e=>e.getClientRects().length&&e.innerText.trim()==='Get Image Link');if(!button||button.disabled)throw new Error('Meesho’s Get Image Link button is unavailable.');button.click();return true;},[job.sourceUrl]);
+            const generated=await this.script(job,function meeshoGenerate(expectedUrl){
+              if(location.href!==expectedUrl)return {error:'The Meesho seller page changed.'};
+              const button=[...document.querySelectorAll('button')].find(e=>e.getClientRects().length&&e.innerText.trim()==='Get Image Link');
+              if(!button||button.disabled)return {error:'Meesho’s Get Image Link button is unavailable.'};
+              button.click();return {clicked:true};
+            },[job.sourceUrl]);
+            if(generated?.error){
+              job.linkRequested=false;
+              await this.write(job);
+              throw new Error(generated.error);
+            }
           }
         }
         const error=await this.script(job,function meeshoError(){return[...document.querySelectorAll('[role="alert"]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.trim()).filter(Boolean).join(' ').slice(0,400);});
@@ -95,7 +136,9 @@
         if(!job.uploadAttempted){
           if(selectPage){const sourceUrl=await selectPage();if(sourceUrl!==job.sourceUrl){job.sourceUrl=sourceUrl;delete job.tabId;await this.write(job);}}
           await this.open(job);await this.send(job,{name:job.remoteName,type:job.mime},code);
-        }else{try{await this.check(job);}catch{throw new Error('The original Meesho seller tab is unavailable. Check Meesho for the image, then select the file again if it needs to be uploaded.');}}
+        }else if(!await globalThis.BrowserTestMeesho.findRecoveryTab(this.chrome,job)){
+          throw new Error('The original Meesho seller tab is unavailable. Check Meesho for the image, then select the file again if it needs to be uploaded.');
+        }
         return await this.finish(job,code);
       }catch(error){if(job){job.phase=job.uploadAttempted?'needs-resume':'failed-before-upload';job.error=error.message;await this.write(job);}throw error;}finally{this.active=null;}
     }

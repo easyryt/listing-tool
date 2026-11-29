@@ -150,8 +150,8 @@ function loadMeeshoExtension(...files){
   return context;
 }
 test("Chrome sends the original filename and bytes to Meesho",async()=>{
-  const context=loadMeeshoExtension("drive-core.js","meesho-core.js","listing-core.js","listing-browser-stage.js","meesho-native.js");
-  const {BrowserTestListingBrowserStage,BrowserTestMeeshoNative}=context;
+  const context=loadMeeshoExtension("drive-core.js","meesho-core.js","listing-core.js","listing-browser-stage.js","meesho-native.js","meesho-runner.js");
+  const {BrowserTestListingBrowserStage,BrowserTestMeeshoNative,BrowserTestMeeshoRunner}=context;
   const origin="https://listing-tool-three.vercel.app",sourceUrl=sellerPage("seller-a");
   const picker={isConnected:true,hasAttribute:()=>false,dispatchEvent:()=>{}};
   Object.assign(context,{
@@ -166,16 +166,22 @@ test("Chrome sends the original filename and bytes to Meesho",async()=>{
   const chromeApi={
     storage:{local:storageArea(),session:storageArea()},
     tabs:{get:async()=>({url:sourceUrl})},
-    scripting:{executeScript:async ({func,args})=>[{result:await vm.runInContext(`(${func.toString()})`,context)(...args)}]},
+    scripting:{executeScript:async ({target,func,args})=>{
+      if(func.name==="meeshoSupplySelectedImage")assert.deepEqual(Array.from(target.documentIds),["original-page"]);
+      return [{documentId:"original-page",result:await vm.runInContext(`(${func.toString()})`,context)(...args)}];
+    }},
   };
   const staging=new BrowserTestListingBrowserStage({chromeApi});
   const native=new BrowserTestMeeshoNative({chromeApi,stage:({code,jobId})=>staging.resolve(code,jobId)});
+  const runner=new BrowserTestMeeshoRunner({chromeApi,upload:input=>native.upload(input)});
   for(const [name,type,bytes] of [["1.png","image/png",makePng()],["Sup 1.png","image/png",makePng()],["Méés ho #1.JPEG","image/jpeg",Buffer.from([255,216,255,217])]]){
     const jobId=crypto.randomUUID(),sha256=crypto.createHash("sha256").update(bytes).digest("hex");
     const code=await staging.prepare({jobId,target,sha256,file:{name,type,base64:bytes.toString("base64")}},origin);
     assert.equal(code.filename,name);
     assert.equal(code.originalName,name);
-    assert.equal((await native.upload({tabId:12,sourceUrl,jobId,code,file:{name,type}})).dispatched,true);
+    const job={id:jobId,tabId:12,sourceUrl};
+    await runner.send(job,{name,type},code);
+    assert.equal((await runner.get(jobId)).documentId,"original-page");
     assert.equal(picker.files[0].name,name);
     assert.deepEqual(Buffer.from(await picker.files[0].arrayBuffer()),bytes);
     const receipt={id:jobId,target,sha256,filename:name,url:imageUrl(name)};
@@ -191,12 +197,17 @@ test("a saved upload accepts the new space-stripped link and ignores earlier URL
   addRow(previousUrl);
   addRow(collisionUrl,"Sup1.png");
   let clicks=0,time=0;
+  let pageExceptions=0;
   const button={getClientRects:()=>[{}],innerText:"Get Image Link",click:()=>clicks++};
   context.document={querySelector:()=>({files:[{name:filename}]}),querySelectorAll:selector=>selector==="button"?[button]:selector.startsWith("table")?rows:[]};
   context.location={href:sourceUrl};
   const chromeApi={
     tabs:{get:async()=>({url:sourceUrl})},
-    scripting:{executeScript:async ({func,args})=>func?[{result:vm.runInContext(`(${func.toString()})`,context)(...args)}]:[]},
+    scripting:{executeScript:async ({func,args})=>{
+      if(!func)return [];
+      try{return [{result:vm.runInContext(`(${func.toString()})`,context)(...args)}];}
+      catch{pageExceptions++;return [];} // Chrome can report the throw in the page while giving the caller no result.
+    }},
   };
   const runner=new context.BrowserTestMeeshoRunner({chromeApi,now:()=>time,delay:async()=>{time+=90000;}});
   const job={id:crypto.randomUUID(),sourceUrl,tabId:5,remoteName:filename,listing:{mode:"browser",originalName:filename,filename}};
@@ -210,12 +221,17 @@ test("a saved upload accepts the new space-stripped link and ignores earlier URL
   addRow(newUrl);
   assert.equal((await runner.find(saved)).url,newUrl);
   assert.equal(clicks,1);
+  rows.pop();
+  addRow(imageUrl("another-image.png",456));
+  await assert.rejects(runner.find(saved),/Meesho returned a link for a different image/);
+  assert.equal(pageExceptions,0);
+  assert.equal(clicks,1);
 });
-test("an unfinished upload protects its original tab and releases the queue when the tab is gone",async()=>{
+test("an unfinished upload protects the original page and releases the queue after an in-place reload",async()=>{
   const context=loadMeeshoExtension("drive-core.js","meesho-core.js","listing-core.js","listing-browser-stage.js","meesho-runner.js");
   const origin="https://listing-tool-three.vercel.app",sourceUrl=sellerPage("seller-a");
-  const previous={id:crypto.randomUUID(),tabId:5,sourceUrl,originalName:"Sup 1.png",uploadAttempted:true,phase:"needs-resume"};
-  const tabs=new Map([[5,{id:5,url:sourceUrl,status:"complete"}]]);
+  const previous={id:crypto.randomUUID(),tabId:5,sourceUrl,originalName:"Sup 1.png",uploadAttempted:true,phase:"needs-resume",documentId:"before-reload"};
+  const tabs=new Map([[5,{id:5,url:sourceUrl,status:"complete",documentId:"before-reload"}]]);
   const local={listingMeeshoJobs:{[previous.id]:previous},listingMeeshoUploadTab:{jobId:previous.id,tabId:5,sourceUrl}};
   const session={listingSelectedImage:{id:previous.id,binary:"old image"}};
   const storage=data=>({get:async()=>data,set:async values=>Object.assign(data,values)});
@@ -226,7 +242,7 @@ test("an unfinished upload protects its original tab and releases the queue when
       create:async ({url})=>{const tab={id:6,url,status:"complete"};tabs.set(tab.id,tab);return tab;},
       reload:async()=>assert.fail("An unfinished upload tab must not be reloaded"),
     },
-    scripting:{executeScript:async()=>[{result:true}]},
+    scripting:{executeScript:async ({target})=>[{result:true,documentId:tabs.get(target.tabId)?.documentId}]},
   };
   context.crypto=crypto.webcrypto;
   context.atob=atob;
@@ -240,13 +256,15 @@ test("an unfinished upload protects its original tab and releases the queue when
   await assert.rejects(staging.prepare(input,origin),/saved upload for Sup 1\.png/);
   await assert.rejects(runner.open(next),/saved Meesho upload for Sup 1\.png/);
   assert.equal(session.listingSelectedImage.id,previous.id);
-  tabs.delete(5);
+  tabs.get(5).documentId="after-reload";
   await assert.rejects(runner.resume(previous.id,9),/original Meesho seller tab is unavailable/);
   assert.equal((await staging.prepare(input,origin)).filename,"Sup 2.png");
   await runner.open(next);
   assert.equal(session.listingSelectedImage.id,jobId);
   assert.equal(next.tabId,6);
   assert.equal((await runner.get(previous.id)).phase,"needs-resume");
+  tabs.delete(5);
+  assert.equal(await context.BrowserTestMeesho.findRecoveryTab(chromeApi,previous),null);
 });
 test("a renaming extension gets an update message before it can upload",async()=>{
   const {client,calls}=clientFixture({renamesImages:true});

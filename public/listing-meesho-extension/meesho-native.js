@@ -12,8 +12,10 @@
         if(staged.file){
           const bytes=globalThis.BrowserTestDrive.decodeImage(staged.file);
           if(code?.mode!=='browser'||staged.filename!==file.name||staged.type!==file.type||staged.file.name!==file.name||staged.file.type!==file.type||bytes.length!==code.bytes||staged.sha256!==code.sha256)throw new Error('The selected image does not match this upload.');
-          await afterStaging();await check();await beforeDispatch();
-          const results=await chrome.scripting.executeScript({target,world:'ISOLATED',func:async function meeshoSupplySelectedImage(selected,expected){
+          await afterStaging();await check();
+          const documentId=await beforeDispatch();
+          const uploadTarget=globalThis.BrowserTestMeesho.uploadScriptTarget({tabId,documentId});
+          const results=await chrome.scripting.executeScript({target:uploadTarget,world:'ISOLATED',func:async function meeshoSupplySelectedImage(selected,expected){
             const page=new URL(location.href);
             if(page.href!==expected.sourceUrl)throw new Error('The tab left the selected Meesho seller’s upload page.');
             const input=document.querySelector('input#imageBulkUploadGetFile[type="file"]');

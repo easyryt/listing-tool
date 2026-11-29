@@ -13,7 +13,7 @@
       if(previous&&previous.id!==record.id){
         const jobs=(await this.chrome.storage.local.get('listingMeeshoJobs')).listingMeeshoJobs||{};
         const job=jobs[previous.id];
-        if(job?.uploadAttempted&&job.phase!=='complete'&&await globalThis.BrowserTestMeesho.findUploadTab(this.chrome,job)){
+        if(job?.uploadAttempted&&job.phase!=='complete'&&await globalThis.BrowserTestMeesho.findRecoveryTab(this.chrome,job)){
           throw new Error(`Check the saved upload for ${job.originalName||job.remoteName} before selecting another image.`);
         }
       }

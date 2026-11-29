@@ -10,6 +10,19 @@
       return tab.url===sourceUrl&&(!tab.pendingUrl||tab.pendingUrl===sourceUrl)?tab:null;
     }catch{return null;}
   }
+  function uploadScriptTarget({tabId,documentId}){
+    return documentId?{tabId,documentIds:[documentId]}:{tabId};
+  }
+  async function findRecoveryTab(chrome,job){
+    const tab=await findUploadTab(chrome,job);
+    if(!tab||!job.documentId)return tab;
+    try{
+      const [page]=await chrome.scripting.executeScript({
+        target:{tabId:job.tabId},func:expectedUrl=>location.href===expectedUrl,args:[job.sourceUrl],
+      });
+      return page?.result===true&&page.documentId===job.documentId?tab:null;
+    }catch{return null;}
+  }
   function sellerUploadPage(value){
     try{
       const url=new URL(value);
@@ -105,5 +118,5 @@
     if(uploadedName!==filename&&uploadedName!==filename.replaceAll(' ',''))throw new Error('Meesho returned a link for a different image.');
     return{url};
   }
-  globalThis.BrowserTestMeesho={isUpload,findUploadTab,resolveSellerPage,imageLink,validImageFilename,uniqueName,uploadedImageLinks,findUploadedFile};
+  globalThis.BrowserTestMeesho={isUpload,findUploadTab,findRecoveryTab,uploadScriptTarget,resolveSellerPage,imageLink,validImageFilename,uniqueName,uploadedImageLinks,findUploadedFile};
 })();

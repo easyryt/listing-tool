@@ -21,6 +21,6 @@
     if(!original&&!legacy)throw new Error('The staged filename does not belong to this upload.');
     return value;
   }
-  function publicJob(job){if(!job)return null;const{listing,previousImageLinks,...safe}=job;void listing;void previousImageLinks;return safe;}
+  function publicJob(job){if(!job)return null;const{listing,previousImageLinks,documentId,...safe}=job;void listing;void previousImageLinks;void documentId;return safe;}
   globalThis.BrowserTestListing={origin,reconnectOpenTabs,validate,publicJob};
 })();
