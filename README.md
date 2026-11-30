@@ -72,7 +72,7 @@ OPENAI_API_KEY=your_openai_key
 OPENAI_CONTENT_MODEL=gpt-4.1-mini
 ```
 
-`AI_PROVIDER=gemini` (or `openai`) sets the server default for requests that do not include a provider. API keys stay on the server and are never exposed to the browser.
+OpenAI is selected when no provider choice is saved. To override the server default for requests without an explicit provider, set `AI_PROVIDER=gemini`. API keys stay on the server and are never exposed to the browser.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 

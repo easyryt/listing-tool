@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveListingAiProvider } from "@/lib/listing-ai-provider";
 import { meeshoProductTitlePromptRules, normalizeProductTitle, productTitleKeywordIssues, productTitleWarnings, validGeneratedProductTitles } from "@/lib/product-title-validation";
 
 export const runtime = "nodejs";
@@ -6,8 +7,6 @@ export const maxDuration = 60;
 
 const MAX_TITLE_COUNT = 10;
 const MAX_AI_ATTEMPTS = 3;
-
-type AiProvider = "gemini" | "openai";
 
 type VariantTitleRequest = {
   parentTitle?: unknown;
@@ -47,14 +46,6 @@ function parseTitles(text: string): { titles?: unknown } {
   const result: unknown = JSON.parse(text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
   if (!result || typeof result !== "object" || Array.isArray(result)) throw new SyntaxError("AI must return a titles JSON object.");
   return result as { titles?: unknown };
-}
-
-function getAiProvider(value: unknown): AiProvider {
-  if (value === "gemini" || value === "openai") {
-    return value;
-  }
-
-  return process.env.AI_PROVIDER === "openai" ? "openai" : "gemini";
 }
 
 function getOpenAiText(data: OpenAiResponse) {
@@ -241,7 +232,7 @@ export async function POST(request: Request) {
     const blockedSelection = productTitleKeywordIssues(`${model} ${productType}`).errors;
     if (blockedSelection.length) return NextResponse.json({ error: `The selected model/product type contains a known Meesho title error keyword: ${blockedSelection.join(", ")}. Review the selection before generating.` }, { status: 400 });
 
-    const provider = getAiProvider(body.provider);
+    const provider = resolveListingAiProvider(body.provider, process.env.AI_PROVIDER);
     const apiKey =
       provider === "openai"
         ? process.env.OPENAI_API_KEY

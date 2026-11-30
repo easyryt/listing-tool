@@ -1,5 +1,6 @@
 "use client";
 
+import { useListingAiProvider } from "@/lib/ai-preference";
 import {
   ArrowLeft,
   Check,
@@ -39,8 +40,8 @@ import {
   getWrongDefectiveReturnDiscount,
 } from "@/lib/pricing";
 
+import AiProviderSelect from "./AiProviderSelect";
 import AiProductScanner, {
-  type AiProvider,
   type GeneratedProductDetails,
 } from "./AiProductScanner";
 import DesignLibraryPicker, {
@@ -429,22 +430,9 @@ export default function ProductCard() {
     setGeneratedProductTitle,
   ] = useState("");
 
-  const [aiProvider, setAiProvider] = useState<AiProvider>("gemini");
+  const [aiProvider, changeAiProvider] = useListingAiProvider();
 
   const formData = watch();
-
-  useEffect(() => {
-    const savedProvider = window.localStorage.getItem("listing-tool-ai-provider");
-
-    if (savedProvider === "gemini" || savedProvider === "openai") {
-      setAiProvider(savedProvider);
-    }
-  }, []);
-
-  const changeAiProvider = (provider: AiProvider) => {
-    setAiProvider(provider);
-    window.localStorage.setItem("listing-tool-ai-provider", provider);
-  };
 
   const selectedModel =
     selectedModels[0]
@@ -2553,6 +2541,9 @@ export default function ProductCard() {
                     <p className="mt-2 text-xs leading-5 text-slate-500">
                       Every variant keeps the parent design number and receives a unique title, version and SKU.
                     </p>
+                    <div className="mt-4">
+                      <AiProviderSelect provider={aiProvider} onProviderChange={changeAiProvider} busy={generatingCurrentTitles} />
+                    </div>
                     <button
                       type="button"
                       onClick={() => void generateVariantTitles(currentParent)}

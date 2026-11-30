@@ -1,5 +1,6 @@
 "use client";
 
+import { useListingAiProvider } from "@/lib/ai-preference";
 import {
   ArrowLeft,
   Check,
@@ -526,7 +527,7 @@ export default function CharmManager({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [additionalVariantCount, setAdditionalVariantCount] = useState("10");
-  const [aiProvider, setAiProvider] = useState<AiProvider>("gemini");
+  const [aiProvider, changeAiProvider] = useListingAiProvider();
   const [creatingAiVariants, setCreatingAiVariants] = useState(false);
 
   const load = useCallback(
@@ -594,19 +595,6 @@ export default function CharmManager({
     const timeoutId = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timeoutId);
   }, [load]);
-
-  useEffect(() => {
-    const savedProvider = window.localStorage.getItem("listing-tool-ai-provider");
-
-    if (savedProvider === "gemini" || savedProvider === "openai") {
-      setAiProvider(savedProvider);
-    }
-  }, []);
-
-  const changeAiProvider = (provider: AiProvider) => {
-    setAiProvider(provider);
-    window.localStorage.setItem("listing-tool-ai-provider", provider);
-  };
 
   const variants = useMemo(
     () => sources.filter((source) => Boolean(source.parentId)),
@@ -1221,8 +1209,8 @@ export default function CharmManager({
                   disabled={creatingAiVariants}
                   className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
                 >
-                  <option value="gemini">Google Gemini</option>
                   <option value="openai">OpenAI</option>
+                  <option value="gemini">Google Gemini</option>
                 </select>
               </label>
 

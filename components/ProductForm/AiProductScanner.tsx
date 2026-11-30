@@ -2,6 +2,8 @@
 
 import { ImageUp, Loader2, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { AiProvider } from "@/lib/listing-ai-provider";
+import AiProviderSelect from "./AiProviderSelect";
 import { PHONE_MODELS } from "@/lib/models";
 import ProductTitleNotice from "@/components/ProductTitleNotice";
 import MeeshoImageUpload from "@/components/MeeshoImageUpload";
@@ -22,8 +24,6 @@ export type GeneratedProductDetails = {
   imageUrl: string;
   thumbnailUrl: string;
 };
-
-export type AiProvider = "gemini" | "openai";
 
 type Props = {
   imageTargetId: string;
@@ -63,6 +63,7 @@ export default function AiProductScanner({
   const [image, setImage] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [loading, setLoading] = useState(false);
+  const [scanError, setScanError] = useState("");
   const [generatedTitle, setGeneratedTitle] = useState("");
   const [meeshoImageUrl, setMeeshoImageUrl] = useState("");
 
@@ -92,6 +93,7 @@ export default function AiProductScanner({
     }
 
     setImage(file);
+    setScanError("");
     invalidateMeeshoSelection({ rowId: imageTargetId, field: "image1" });
     setMeeshoImageUrl("");
     setGeneratedTitle("");
@@ -126,6 +128,7 @@ export default function AiProductScanner({
 
     try {
       setLoading(true);
+      setScanError("");
       setGeneratedTitle("");
 
       const body = new FormData();
@@ -192,11 +195,7 @@ export default function AiProductScanner({
     } catch (error) {
       console.error(error);
 
-      alert(
-        error instanceof Error
-          ? error.message
-          : "Unable to analyze the product image.",
-      );
+      setScanError(error instanceof Error ? error.message : "Unable to analyze the product image.");
     } finally {
       setLoading(false);
     }
@@ -244,21 +243,10 @@ export default function AiProductScanner({
         </div>
 
         <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-slate-600">
-              AI provider
-            </span>
-            <select
-              value={provider}
-              onChange={(event) =>
-                onProviderChange(event.target.value as AiProvider)
-              }
-              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-            >
-              <option value="gemini">Google Gemini</option>
-              <option value="openai">OpenAI</option>
-            </select>
-          </label>
+          <AiProviderSelect provider={provider} busy={loading} onProviderChange={(next) => {
+            setScanError("");
+            onProviderChange(next);
+          }} />
 
           <AssistantSelect
             label="Category"
@@ -290,6 +278,7 @@ export default function AiProductScanner({
         </div>
       </div>
 
+      {scanError && <p role="alert" className="mt-3 text-sm text-red-700">{scanError}</p>}
       <p className="mt-4 text-xs text-slate-600">Generated titles are checked for known Meesho error keywords, length and product details. Brand/model warnings still need review.</p>
       <ProductTitleNotice titles={generatedTitle ? [generatedTitle] : []} />
       {previewUrl && (

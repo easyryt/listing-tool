@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveListingAiProvider } from "@/lib/listing-ai-provider";
 import { meeshoProductTitlePromptRules, normalizeProductTitle, productTitleKeywordIssues, productTitleWarnings, validGeneratedProductTitles } from "@/lib/product-title-validation";
 
 export const runtime = "nodejs";
@@ -6,8 +7,6 @@ export const maxDuration = 60;
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 const MAX_AI_ATTEMPTS = 3;
-
-type AiProvider = "gemini" | "openai";
 
 type GeminiPart = {
   text?: string;
@@ -110,14 +109,6 @@ function parseProductDetails(text: string): AiResult {
     throw new SyntaxError("AI must return a product-details JSON object.");
   }
   return result as AiResult;
-}
-
-function getAiProvider(value: FormDataEntryValue | null): AiProvider {
-  if (value === "gemini" || value === "openai") {
-    return value;
-  }
-
-  return process.env.AI_PROVIDER === "openai" ? "openai" : "gemini";
 }
 
 function cleanText(value: unknown, fallback = "") {
@@ -633,7 +624,7 @@ export async function POST(request: Request) {
     }
 
     const formData = await request.formData();
-    const provider = getAiProvider(formData.get("provider"));
+    const provider = resolveListingAiProvider(formData.get("provider"), process.env.AI_PROVIDER);
     const apiKey =
       provider === "openai"
         ? process.env.OPENAI_API_KEY

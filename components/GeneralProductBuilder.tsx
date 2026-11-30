@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_LISTING_AI_PROVIDER, type AiProvider } from "@/lib/listing-ai-provider";
 import Link from "next/link";
 import Image from "next/image";
 import { ChangeEvent, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -50,7 +51,6 @@ import { generateGeneralProductVariantTitles } from "@/lib/general-product-varia
 import { generalProductsRequest, saveGeneralProductBatch, type SavedGeneralProduct } from "@/lib/general-products-api";
 import { loadCategoryProducts, type GeneralProductCatalogResponse } from "@/lib/general-product-catalog";
 
-type AiProvider = "gemini" | "openai";
 type EditableField = Exclude<keyof GeneralProductListing, "id">;
 
 type ScanResult = Pick<
@@ -77,7 +77,7 @@ type Variant = GeneralProductVariant;
 
 const PROVIDER_KEY = "general-product-ai-provider";
 const PROVIDER_EVENT = "general-product-ai-provider-change";
-let providerFallback: AiProvider = "gemini";
+let providerFallback: AiProvider = DEFAULT_LISTING_AI_PROVIDER;
 
 function getProviderSnapshot(): AiProvider {
   try {
@@ -101,7 +101,7 @@ function subscribeToProvider(onChange: () => void) {
 }
 
 function getServerProviderSnapshot(): AiProvider {
-  return "gemini";
+  return DEFAULT_LISTING_AI_PROVIDER;
 }
 
 const EMPTY_DRAFT: Omit<GeneralProductListing, "id"> = {
@@ -911,8 +911,8 @@ export default function GeneralProductBuilder({ savedProductId, initialStep = 4 
                       onChange={(event) => changeProvider(event.target.value as AiProvider)}
                       className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
                     >
-                      <option value="gemini">Gemini</option>
                       <option value="openai">OpenAI</option>
+                      <option value="gemini">Gemini</option>
                     </select>
                   </label>
                   <label className="mt-4 flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-violet-300 bg-violet-50/60 px-4 text-center transition hover:border-violet-500 hover:bg-violet-50">
@@ -1048,7 +1048,7 @@ export default function GeneralProductBuilder({ savedProductId, initialStep = 4 
               <label className="mt-4 block">
                 <span className="text-xs font-bold uppercase tracking-wide text-slate-500">AI provider</span>
                 <select value={provider} onChange={(event) => changeProvider(event.target.value as AiProvider)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold">
-                  <option value="gemini">Gemini</option><option value="openai">OpenAI</option>
+                  <option value="openai">OpenAI</option><option value="gemini">Gemini</option>
                 </select>
               </label>
               <label className="mt-4 block">

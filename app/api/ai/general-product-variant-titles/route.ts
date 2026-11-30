@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveListingAiProvider } from "@/lib/listing-ai-provider";
 import {
   selectedProductTitle,
   selectionError,
@@ -10,8 +11,6 @@ export const maxDuration = 60;
 
 const MAX_TITLE_COUNT = 10;
 const MAX_AI_ATTEMPTS = 3;
-
-type AiProvider = "gemini" | "openai";
 
 type VariantRequest = {
   parentTitle?: unknown;
@@ -66,11 +65,6 @@ function parseTitles(text: string): { titles?: unknown } {
   const value: unknown = JSON.parse(text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return value as { titles?: unknown };
-}
-
-function getProvider(value: unknown): AiProvider {
-  if (value === "gemini" || value === "openai") return value;
-  return process.env.AI_PROVIDER === "openai" ? "openai" : "gemini";
 }
 
 function getOpenAiText(data: OpenAiResponse) {
@@ -313,7 +307,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const provider = getProvider(body.provider);
+    const provider = resolveListingAiProvider(body.provider, process.env.AI_PROVIDER);
     const apiKey =
       provider === "openai" ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
 

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveListingAiProvider } from "@/lib/listing-ai-provider";
 import {
   createGeneralProductSku,
   generalProductCode,
@@ -13,8 +14,6 @@ export const maxDuration = 60;
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 const MAX_AI_ATTEMPTS = 3;
-
-type AiProvider = "gemini" | "openai";
 
 type GeminiResponse = {
   candidates?: Array<{
@@ -73,14 +72,6 @@ function cleanText(value: unknown, fallback = "", limit = 500) {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, limit);
-}
-
-function getProvider(value: FormDataEntryValue | null): AiProvider {
-  if (value === "openai" || value === "gemini") {
-    return value;
-  }
-
-  return process.env.AI_PROVIDER === "openai" ? "openai" : "gemini";
 }
 
 function getOpenAiText(data: OpenAiResponse) {
@@ -459,7 +450,7 @@ export async function POST(request: Request) {
     if (validationError) {
       return NextResponse.json({ error: validationError }, { status: 400 });
     }
-    const provider = getProvider(formData.get("provider"));
+    const provider = resolveListingAiProvider(formData.get("provider"), process.env.AI_PROVIDER);
     const brandCode = generalProductCode(cleanText(formData.get("brandCode"), "MBRO", 100), "MBRO");
     const apiKey =
       provider === "openai" ? process.env.OPENAI_API_KEY : process.env.GEMINI_API_KEY;
