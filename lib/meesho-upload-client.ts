@@ -1,5 +1,6 @@
 "use client";
 
+import { getSelectedMeeshoUploadPage } from "./meesho-accounts";
 import { isMeeshoPanel, matchingMeeshoReceipt, meeshoTargetKey, validMeeshoTarget, type MeeshoReceipt, type MeeshoTarget } from "./meesho-upload-contract";
 import { validateProductImageFiles, type ProductImageSelection, type ProductImageSetJob, type ProductImageValues } from "./meesho-image-set";
 
@@ -125,17 +126,11 @@ export function subscribeMeeshoExtension(listener: () => void) {
     }
   };
 }
-export function savedMeeshoPanel() { try { const value = localStorage.getItem("listing-meesho-panel") || ""; return isMeeshoPanel(value) ? new URL(value).href : ""; } catch { return ""; } }
-export function saveMeeshoPanel(value: string) {
-  if (!value) { localStorage.removeItem("listing-meesho-panel"); return; }
-  if (!isMeeshoPanel(value)) throw new Error("Use the address of your Meesho Image Bulk Upload page.");
-  localStorage.setItem("listing-meesho-panel", new URL(value).href);
-}
 function selectMeeshoDestination() {
-  const configured = savedMeeshoPanel();
+  const configured = getSelectedMeeshoUploadPage();
   let detected: Promise<string> | undefined;
   return (extensionId?: string) => configured ? Promise.resolve(configured) : detected ??= request("listing-meesho-account", {}, undefined, extensionId).then(reply => {
-    if (!reply.sourceUrl || !isMeeshoPanel(reply.sourceUrl)) throw new Error("Choose your seller’s Image Bulk Upload URL in upload settings and retry.");
+    if (!reply.sourceUrl || !isMeeshoPanel(reply.sourceUrl)) throw new Error("Add your seller in Meesho settings, select the account in the header, then try again.");
     return reply.sourceUrl;
   });
 }
@@ -196,13 +191,13 @@ function queueMeeshoUpload(file: File, target: MeeshoTarget, initialValue: strin
 }
 export function resumeMeeshoUpload(target: MeeshoTarget) {
   const current = getMeeshoUpload(target); if (!current) return Promise.resolve();
-  const sourceUrl = savedMeeshoPanel();
   put({ ...current, phase: "queued", message: "Queued to check the original upload…" });
   return queue(async () => {
     try {
       const extension = await connectedExtension();
       const extensionId = extension.routedReplies ? extension.id : undefined;
-      await follow(current, extensionId, () => request("listing-meesho-resume", { jobId: current.id, sourceUrl }, 150000, extensionId));
+      // The extension keeps the original seller page on the job. A retry must keep that destination.
+      await follow(current, extensionId, () => request("listing-meesho-resume", { jobId: current.id }, 150000, extensionId));
     } catch (error) { put({ ...current, phase: "error", message: error instanceof Error ? error.message : "Could not reconnect." }); }
   });
 }

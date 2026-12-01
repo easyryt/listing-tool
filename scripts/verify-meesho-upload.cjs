@@ -47,7 +47,8 @@ test("staged images are immutable, operation-authorized, and fingerprint checked
 function clientFixture(options={}){
   const doc=new EventTarget(),window=new EventTarget(),storage=new Map(),staged=new Map(),calls=[],waiting=[];let active=0,maxActive=0,helloAttempts=0;
   const session={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
-  const context=vm.createContext({module:{exports:{}},exports:{},require:name=>{if(name==="./meesho-upload-contract")return contract;if(name==="./meesho-image-set")return require(path.join(root,"lib/meesho-image-set.ts"));throw new Error(name);},window,document:doc,CustomEvent,File,URL,AbortSignal,crypto:crypto.webcrypto,location:{origin:options.origin||"http://localhost:3000"},localStorage:session,sessionStorage:session,
+  const accounts={};
+  const context=vm.createContext({module:{exports:{}},exports:{},require:name=>{if(name==="./meesho-accounts")return accounts;if(name==="./meesho-upload-contract")return contract;if(name==="./meesho-image-set")return require(path.join(root,"lib/meesho-image-set.ts"));throw new Error(name);},window,document:doc,Event,CustomEvent,File,URL,AbortSignal,crypto:crypto.webcrypto,location:{origin:options.origin||"http://localhost:3000"},localStorage:session,sessionStorage:session,
     setTimeout:(fn,ms)=>setTimeout(fn,ms===1000?5:ms),clearTimeout,setInterval,clearInterval,
     FileReader:class{readAsDataURL(file){file.arrayBuffer().then(bytes=>{this.result="data:"+file.type+";base64,"+Buffer.from(bytes).toString("base64");this.onload();});}},
     fetch:async(url,init)=>{const input=JSON.parse(init.body);calls.push({type:"stage",id:input.jobId,target:input.target});const bytes=Buffer.from(input.file.base64,"base64"),descriptor={id:input.jobId,target:input.target,type:input.file.type,originalName:input.file.name,bytes:bytes.length,token:"c".repeat(64),sha256:crypto.createHash("sha256").update(bytes).digest("hex"),filename:`browser-ai-meesho-test-20261102000000-${input.jobId.slice(0,8)}.png`};staged.set(input.jobId,descriptor);return{ok:true,json:async()=>descriptor};}
@@ -72,12 +73,15 @@ function clientFixture(options={}){
     if(m.type==="listing-meesho-account"){calls.push({type:"account"});reply(options.accountError?{ok:false,error:options.accountError}:{sourceUrl:sellerPage("seller-a")});return;}
     if(m.type==="listing-meesho-prepare"){const bytes=Buffer.from(m.file.base64,"base64"),descriptor={id:m.jobId,target:m.target,type:m.file.type,originalName:m.file.name,mode:"browser",bytes:bytes.length,token:"c".repeat(64),sha256:crypto.createHash("sha256").update(bytes).digest("hex"),filename:options.renamesImages?`browser-ai-meesho-test-20261102000000-${m.jobId.slice(0,8)}.png`:m.file.name};staged.set(m.jobId,descriptor);calls.push({type:"browser-stage",id:m.jobId,target:m.target});reply({staged:descriptor});return;}
     if(m.type==="listing-meesho-status"){reply({job:{id:m.jobId,phase:"finding-file"}});return;}
-    if(m.type==="listing-meesho-start"){calls.push({type:"upload",id:m.jobId,sourceUrl:m.sourceUrl,target:m.listing.target,origin:m.listing.origin,mode:m.listing.mode});active++;maxActive=Math.max(maxActive,active);const complete=()=>{active--;const s=staged.get(m.jobId),record={id:m.jobId,filename:s.filename,sha256:s.sha256,target:options.wrongTarget?{...s.target,field:"image4"}:s.target,url:imageUrl(options.cdnStripsSpaces?s.filename.replaceAll(" ",""):s.filename)};reply({job:{id:m.jobId,phase:"complete",record}});};if(options.hold)waiting.push(complete);else complete();}
+    if(m.type==="listing-meesho-resume"){calls.push({type:"resume",id:m.jobId,sourceUrl:m.sourceUrl});reply({job:{id:m.jobId,phase:"failed-before-upload",staged:true,error:"Fixture retry"}});return;}
+    if(m.type==="listing-meesho-start"){calls.push({type:"upload",id:m.jobId,sourceUrl:m.sourceUrl,target:m.listing.target,origin:m.listing.origin,mode:m.listing.mode});if(m.listing.target.rowId===options.failedRow){reply({job:{id:m.jobId,phase:"failed-before-upload",staged:true,error:"Sign in to this seller."}});return;}active++;maxActive=Math.max(maxActive,active);const complete=()=>{active--;const s=staged.get(m.jobId),record={id:m.jobId,filename:s.filename,sha256:s.sha256,target:options.wrongTarget?{...s.target,field:"image4"}:s.target,url:imageUrl(options.cdnStripsSpaces?s.filename.replaceAll(" ",""):s.filename)};reply({job:{id:m.jobId,phase:"complete",record}});};if(options.hold)waiting.push(complete);else complete();}
   };
   doc.addEventListener("listing-meesho-request",handleRequest);
   doc.addEventListener("listing-meesho-routed-request",handleRequest);
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(root,"lib/meesho-upload-client.ts"),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
-  return{client:context.module.exports,doc,window,calls,waiting,storage,maxActive:()=>maxActive,helloAttempts:()=>helloAttempts};
+  const transpile = file => ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  vm.runInContext("(function(exports) {\n" + transpile("lib/meesho-accounts.ts") + "\n})", context)(accounts);
+  vm.runInContext(transpile("lib/meesho-upload-client.ts"),context);
+  return{client:context.module.exports,accounts,doc,window,calls,waiting,storage,maxActive:()=>maxActive,helloAttempts:()=>helloAttempts};
 }
 test("the hosted listing retries extension discovery and reports browser connection failures before staging",async()=>{
   const origin='https://listing-tool-three.vercel.app';
@@ -385,15 +389,47 @@ test("the upload runner opens the selected seller page and stops before sending 
   await assert.rejects(runner.resume('first',1),/Sign in to the intended seller in the Meesho tab opened/);
   assert.equal((await runner.get('first')).phase,'failed-before-upload');
 });
+test("seller settings accept dashboard and upload URLs and retain the active choice after edits", () => {
+  const {accounts} = clientFixture();
+  const dashboard = "https://supplier.meesho.com/panel/v3/new/growth/motiw/home";
+  assert.throws(() => accounts.saveMeeshoAccount("Invalid", dashboard.replace(".com/", ".com.example/"), ""), /HTTPS URL/);
+  accounts.saveMeeshoAccount("First store", dashboard, "");
+  assert.throws(() => accounts.saveMeeshoAccount("Duplicate", sellerPage("motiw"), ""), /already saved/);
+  accounts.selectMeeshoAccount("motiw");
+  assert.equal(accounts.getSelectedMeeshoUploadPage(), sellerPage("motiw"));
+  accounts.saveMeeshoAccount("Renamed store", sellerPage("jifdb"), "motiw");
+  assert.equal(accounts.getSelectedMeeshoUploadPage(), sellerPage("jifdb"));
+  accounts.removeMeeshoAccount("jifdb");
+  assert.equal(accounts.getSelectedMeeshoUploadPage(), "");
+});
+
+test("switching accounts affects new singles and batches while queued uploads and retries retain their seller", async () => {
+  const {client, accounts, calls} = clientFixture({failedRow:"variant-1"});
+  accounts.saveMeeshoAccount("First store", sellerPage("motiw"), "");
+  accounts.saveMeeshoAccount("Second store", sellerPage("fljk4"), "");
+  accounts.selectMeeshoAccount("motiw");
+  const file = new File([makePng()], "cover.png", {type:"image/png"});
+  const first = {rowId:"variant-1",field:"image1"}, second = {rowId:"variant-2",field:"image1"};
+  const oldBatch = client.startMeeshoImageBatch([first, second].map((target, index) => ({file:new File([makePng()], "variant-" + index + ".png", {type:"image/png"}),target,initialValue:""})));
+  accounts.selectMeeshoAccount("fljk4");
+  await oldBatch.finished;
+  await client.startMeeshoUpload(file, target, "");
+  assert.equal(client.getMeeshoUpload(first).canResume, true);
+  await client.resumeMeeshoUpload(first);
+  assert.deepEqual(calls.filter(call => call.type === "upload").map(call => call.sourceUrl), [sellerPage("motiw"),sellerPage("motiw"),sellerPage("fljk4")]);
+  assert.equal(calls.find(call => call.type === "resume").sourceUrl, undefined);
+});
+
 test("the listing uses an explicit seller page or automatic detection and blocks upload without a seller",async()=>{
   const f=clientFixture(),file=new File([makePng()],'image.png',{type:'image/png'}),motiw=sellerPage('motiw');
-  assert.equal(f.client.savedMeeshoPanel(),'');
-  f.client.saveMeeshoPanel(motiw);
+  assert.equal(f.accounts.getSelectedMeeshoUploadPage(),"");
+  f.storage.set("listing-meesho-panel", motiw);
+  assert.equal(f.accounts.getSelectedMeeshoUploadPage(),motiw);
   await f.client.startMeeshoUpload(file,target,'');
   assert.equal(f.calls.find(c=>c.type==='upload').sourceUrl,motiw);
   assert.equal(f.calls.some(c=>c.type==='account'),false);
-  f.client.saveMeeshoPanel('');
-  assert.equal(f.client.savedMeeshoPanel(),'');
+  f.accounts.selectMeeshoAccount("");
+  assert.equal(f.accounts.getSelectedMeeshoUploadPage(),"");
   const missing=clientFixture({accountError:'Sign in to Meesho first.'});
   await missing.client.startMeeshoUpload(file,target,'');
   assert.deepEqual(missing.calls.map(c=>c.type),['account']);
