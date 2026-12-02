@@ -1,0 +1,130 @@
+.catalog {
+  container: phone-catalog / inline-size;
+}
+
+.header,
+.wideCell {
+  display: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.row > * {
+  min-width: 0;
+}
+
+.parent {
+  background: #f1f7f2;
+}
+
+.title {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: .875rem;
+  line-height: 1.4;
+  font-weight: 650;
+}
+
+.parent .title {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.thumbnail {
+  position: relative;
+  flex: none;
+  inline-size: 44px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.parent .thumbnail {
+  inline-size: 60px;
+  border-radius: 12px;
+}
+
+.thumbnail img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+}
+
+.facts,
+.actions {
+  grid-column: 1 / -1;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.actions > button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+@container phone-catalog (min-width: 480px) {
+  .facts,
+  .actions {
+    grid-column: 2 / -1;
+  }
+
+  .thumbnail { inline-size: 52px; }
+  .parent .thumbnail { inline-size: 72px; }
+}
+
+@container phone-catalog (min-width: 520px) {
+  .facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@container phone-catalog (min-width: 820px) {
+  .row { grid-template-columns: 40px minmax(0, 1fr) minmax(274px, 32%); }
+  .facts { grid-column: 2; }
+  .actions {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    justify-content: flex-end;
+  }
+}
+
+@container phone-catalog (min-width: 1160px) {
+  .header,
+  .row {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 110px 68px 62px 76px 344px;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .wideCell { display: block; }
+  .facts { display: none; }
+  .actions {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .parent .thumbnail { inline-size: 80px; }
+}

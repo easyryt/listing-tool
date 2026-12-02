@@ -41,6 +41,8 @@ import {
 } from "@/lib/charm-import";
 import type { Product as ProductFormProduct } from "./ProductCard";
 import ProductEditorModal from "./ProductEditorModal";
+import styles from "./SavedProducts.module.css";
+import SavedVariantDialog from "./SavedVariantDialog";
 import SavedVariantImagesUpload from "@/components/SavedVariantImagesUpload";
 import { savedVariantImageRows, withSavedVariantMainImage } from "@/lib/saved-variant-images";
 
@@ -367,6 +369,8 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
     product: Product;
     family: Product[];
   } | null>(null);
+
+  const [variantParent, setVariantParent] = useState<Product | null>(null);
 
   const [
     notice,
@@ -1344,6 +1348,7 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
   const deleteProduct = async (
     product: Product,
   ) => {
+    if (deletingId) return;
     const variants =
       product.variants ?? [];
 
@@ -2400,18 +2405,18 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
         {/* LIST */}
         {filteredProducts.length >
           0 && (
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <section className={styles.catalog + " overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"}>
             <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <div>
-                <h2 className="font-bold text-slate-900">Catalog records</h2>
-                <p className="mt-1 text-xs text-slate-500">Select a product name to view complete listing details.</p>
+                <h2 className="text-lg font-bold text-slate-900">Catalog records</h2>
+                <p className="mt-1 text-sm text-slate-600">Select a product name to view its listing details.</p>
               </div>
-              <span className="w-fit rounded-full bg-slate-100 px-3 py-1.5 text-[10px] font-bold text-slate-600">
+              <span className="w-fit rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-600">
                 {filteredProducts.length} parent {filteredProducts.length === 1 ? "product" : "products"}
               </span>
             </div>
             {/* HEADER */}
-            <div className="hidden border-b border-slate-200 bg-slate-50 px-4 py-3 text-[11px] font-bold uppercase tracking-wide text-slate-400 md:grid md:grid-cols-[38px_minmax(300px,1.8fr)_150px_110px_110px_110px_150px] md:items-center md:gap-3">
+            <div className={styles.header + " border-b border-slate-200 bg-slate-50 px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-slate-600 sm:px-5"}>
               <div />
 
               <div>
@@ -2466,20 +2471,22 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                       }
                     >
                       {/* PRODUCT */}
-                      <div className="px-3 py-4 md:px-4">
-                        <div className="grid gap-3 md:grid-cols-[38px_minmax(300px,1.8fr)_150px_110px_110px_110px_150px] md:items-center md:gap-3">
+                      <div className={styles.parent + " px-4 py-4 sm:px-5"}>
+                        <div className={styles.row}>
                           {/* EXPAND */}
                           <div>
                             {variants.length >
                             0 ? (
                               <button
                                 type="button"
+                                aria-label={expanded ? "Collapse product variants" : "Expand product variants"}
+                                aria-expanded={expanded}
                                 onClick={() =>
                                   toggleProduct(
                                     product.id,
                                   )
                                 }
-                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-violet-50"
                               >
                                 {expanded ? (
                                   <ChevronDown
@@ -2496,65 +2503,27 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                                 )}
                               </button>
                             ) : (
-                              <div className="h-8 w-8" />
+                              <span aria-hidden="true" />
                             )}
                           </div>
 
                           {/* PRODUCT */}
-                          <div className="flex min-w-0 items-center gap-3">
-                            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                              {getImage(
-                                product,
-                              ) ? (
-                                <img
-                                  src={getImage(
-                                    product,
-                                  )}
-                                  alt={
-                                    product.productName
-                                  }
-                                  className="h-full w-full object-cover"
-                                  onError={(
-                                    event,
-                                  ) => {
-                                    event.currentTarget.style.display =
-                                      "none";
-                                  }}
-                                />
-                              ) : (
-                                <div className="flex h-full items-center justify-center text-slate-300">
-                                  <Package
-                                    size={
-                                      20
-                                    }
-                                  />
-                                </div>
-                              )}
-                            </div>
+                          <div className="flex min-w-0 items-start gap-3">
+                            <CatalogThumbnail src={getImage(product)} />
 
                             <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void openProduct(
-                                      product,
-                                    )
-                                  }
-                                  className="max-w-[430px] truncate text-left text-sm font-bold text-slate-900 hover:text-blue-600"
-                                >
-                                  {
-                                    product.productName
-                                  }
-                                </button>
+                              <button type="button" onClick={() => void openProduct(product)} className={styles.title + " text-slate-900 hover:text-violet-700"}>
+                                {product.productName}
+                              </button>
 
-                                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
-                                  V1
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900">
+                                  Parent · V1
                                 </span>
 
                                 {variants.length >
                                   0 && (
-                                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
                                     {
                                       variants.length
                                     }{" "}
@@ -2572,7 +2541,7 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                                 />
                               </div>
 
-                              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs leading-relaxed text-slate-600">
                                 <span>
                                   {product.brand ||
                                     "No brand"}
@@ -2599,7 +2568,7 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                                         product.groupId,
                                       )
                                     }
-                                    className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-100"
+                                    className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-violet-700 hover:bg-violet-100"
                                   >
                                     {
                                       product.groupId
@@ -2608,38 +2577,37 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                                 )}
 
                                 {product.designCode && (
-                                  <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                  <span className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-violet-700">
                                     {
                                       product.designCode
                                     }
                                   </span>
                                 )}
 
-                                <StockBadge
-                                  stock={
-                                    rootStock
-                                  }
-                                />
                               </div>
+                              <button type="button" disabled={!!deletingId} onClick={() => setVariantParent(product)}
+                                className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-2.5 py-1.5 text-left text-xs font-semibold text-violet-800 hover:bg-violet-50 disabled:opacity-50">
+                                <Sparkles size={14} aria-hidden="true" />Add variants with AI
+                              </button>
                             </div>
                           </div>
 
                           {/* DESIGN */}
-                          <div className="hidden min-w-0 md:block">
-                            <p className="truncate text-xs font-semibold text-slate-700">
+                          <div className={styles.wideCell}>
+                            <p className="break-words text-sm font-semibold text-slate-800">
                               {product.designName ||
                                 "—"}
                             </p>
 
-                            <p className="mt-1 truncate text-[10px] text-slate-400">
+                            <p className="mt-1 break-words text-[11px] text-slate-600">
                               {product.designNumber ||
                                 "No number"}
                             </p>
                           </div>
 
                           {/* PRICE */}
-                          <div className="hidden md:block">
-                            <p className="text-sm font-bold text-slate-900">
+                          <div className={styles.wideCell}>
+                            <p className="text-sm font-bold tabular-nums text-slate-900">
                               {formatCurrency(
                                 product.price,
                               )}
@@ -2647,8 +2615,8 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                           </div>
 
                           {/* MRP */}
-                          <div className="hidden md:block">
-                            <p className="text-xs text-slate-400 line-through">
+                          <div className={styles.wideCell}>
+                            <p className="text-xs tabular-nums text-slate-600 line-through">
                               {formatCurrency(
                                 product.mrp,
                               )}
@@ -2656,7 +2624,7 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                           </div>
 
                           {/* STOCK */}
-                          <div className="hidden md:block">
+                          <div className={styles.wideCell}>
                             <StockBadge
                               stock={
                                 rootStock
@@ -2664,11 +2632,13 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                             />
                           </div>
 
+                          <CatalogFacts product={product} />
+
                           {/* ACTIONS */}
-                          <div className="flex items-center justify-end gap-1.5">
+                          <div className={styles.actions}>
                             <label
                               title="Select parent and all variants for export"
-                              className="mr-1 flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2 text-[10px] font-bold text-blue-700"
+                              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-2.5 text-xs font-semibold text-violet-800 hover:bg-violet-50"
                             >
                               <input
                                 type="checkbox"
@@ -2683,7 +2653,7 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                                 onChange={() =>
                                   toggleParentExportSelection(product)
                                 }
-                                className="h-4 w-4 accent-blue-600"
+                                className="h-4 w-4 accent-violet-600"
                               />
                               Export
                             </label>
@@ -2790,34 +2760,11 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                           </div>
                         </div>
 
-                        {/* MOBILE */}
-                        <div className="mt-3 grid grid-cols-3 gap-2 md:hidden">
-                          <MobileInfo
-                            label="Price"
-                            value={formatCurrency(
-                              product.price,
-                            )}
-                          />
-
-                          <MobileInfo
-                            label="MRP"
-                            value={formatCurrency(
-                              product.mrp,
-                            )}
-                          />
-
-                          <MobileInfo
-                            label="Stock"
-                            value={formatNumber(
-                              product.inventory,
-                            )}
-                          />
-                        </div>
                       </div>
 
                       {savedVariantImageRows(variants, "product").length > 0 && (
-                        <details className="mx-4 mb-4 rounded-xl border border-violet-200 px-4">
-                          <summary className="cursor-pointer py-3 text-xs font-bold text-violet-800">
+                        <details className="min-w-0 border-t border-slate-200 px-4 sm:px-5">
+                          <summary className="cursor-pointer py-3 text-xs font-semibold text-slate-600 hover:text-violet-700">
                             Bulk variant main images · Design {product.designNumber}
                           </summary>
                           <SavedVariantImagesUpload
@@ -2844,8 +2791,8 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                       {expanded &&
                         variants.length >
                           0 && (
-                          <div className="border-t border-slate-100 bg-slate-50">
-                            <div className="px-4 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                          <div className="border-t border-slate-200 bg-slate-50">
+                            <div className="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-600 sm:px-5">
                               Variants
                             </div>
 
@@ -2858,10 +2805,10 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                                     key={
                                       variant.id
                                     }
-                                    className="px-4 py-3 md:pl-14"
+                                    className="px-4 py-3 sm:px-5"
                                   >
-                                    <div className="grid gap-3 md:grid-cols-[55px_minmax(280px,1.8fr)_140px_100px_100px_120px] md:items-center md:gap-3">
-                                      <div className="flex items-center gap-2">
+                                    <div className={styles.row}>
+                                      <div className="flex items-center justify-center">
                                         <input
                                           type="checkbox"
                                           aria-label={`Select V${
@@ -2877,47 +2824,13 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                                               variant.id,
                                             )
                                           }
-                                          className="h-4 w-4 accent-blue-600"
+                                          className="h-4 w-4 shrink-0 accent-violet-600"
                                         />
 
-                                        <span className="inline-flex rounded-md bg-blue-100 px-2 py-1 text-[10px] font-bold text-blue-700">
-                                          V
-                                          {variant.variantNumber ||
-                                            variant.version ||
-                                            "2"}
-                                        </span>
                                       </div>
 
-                                      <div className="flex min-w-0 items-center gap-3">
-                                        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
-                                          {getImage(
-                                            variant,
-                                          ) ? (
-                                            <img
-                                              src={getImage(
-                                                variant,
-                                              )}
-                                              alt={
-                                                variant.productName
-                                              }
-                                              className="h-full w-full object-cover"
-                                              onError={(
-                                                event,
-                                              ) => {
-                                                event.currentTarget.style.display =
-                                                  "none";
-                                              }}
-                                            />
-                                          ) : (
-                                            <div className="flex h-full items-center justify-center text-slate-300">
-                                              <Package
-                                                size={
-                                                  16
-                                                }
-                                              />
-                                            </div>
-                                          )}
-                                        </div>
+                                      <div className="flex min-w-0 items-start gap-3">
+                                        <CatalogThumbnail src={getImage(variant)} />
 
                                         <div className="min-w-0">
                                           <button
@@ -2927,14 +2840,17 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                                                 variant,
                                               )
                                             }
-                                            className="block max-w-full truncate text-left text-xs font-bold text-slate-800 hover:text-blue-600"
+                                            className={styles.title + " text-slate-900 hover:text-violet-700"}
                                           >
                                             {
                                               variant.productName
                                             }
                                           </button>
 
-                                          <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] text-slate-400">
+                                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+                                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-800">
+                                              V{productVersion(variant) || 2}
+                                            </span>
                                             <span>
                                               {variant.color ||
                                                 "No color"}
@@ -2961,118 +2877,92 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
                                         </div>
                                       </div>
 
-                                      <div className="hidden md:block">
-                                        <p className="truncate text-xs font-semibold text-slate-700">
+                                      <div className={styles.wideCell}>
+                                        <p className="break-words text-sm font-semibold text-slate-800">
                                           {variant.designName ||
                                             "—"}
                                         </p>
 
-                                        <p className="mt-1 truncate text-[10px] text-slate-400">
+                                        <p className="mt-1 break-words text-[11px] text-slate-600">
                                           {variant.designNumber ||
                                             ""}
                                         </p>
                                       </div>
 
-                                      <div className="hidden md:block text-xs font-bold text-slate-900">
+                                      <div className={styles.wideCell + " text-sm font-semibold tabular-nums text-slate-900"}>
                                         {formatCurrency(
                                           variant.price,
                                         )}
                                       </div>
 
-                                      <div className="hidden md:block text-xs text-slate-400 line-through">
+                                      <div className={styles.wideCell + " text-xs tabular-nums text-slate-600 line-through"}>
                                         {formatCurrency(
                                           variant.mrp,
                                         )}
                                       </div>
 
-                                      <div className="flex items-center justify-between gap-2">
-                                        <StockBadge
-                                          stock={
-                                            variant.inventory
+                                      <div className={styles.wideCell}><StockBadge stock={variant.inventory} /></div>
+                                      <CatalogFacts product={variant} />
+                                      <div className={styles.actions}>
+                                        <IconButton
+                                          title="Add stock"
+                                          onClick={() =>
+                                            openStockModal(
+                                              variant,
+                                              "add",
+                                            )
                                           }
-                                        />
-
-                                        <div className="flex gap-1">
-                                          <IconButton
-                                            title="Add stock"
-                                            onClick={() =>
-                                              openStockModal(
-                                                variant,
-                                                "add",
-                                              )
+                                          className="text-emerald-600 hover:bg-emerald-50"
+                                        >
+                                          <Plus
+                                            size={
+                                              13
                                             }
-                                            className="text-emerald-600 hover:bg-emerald-50"
-                                          >
-                                            <Plus
-                                              size={
-                                                13
-                                              }
+                                          />
+                                        </IconButton>
+
+                                        <IconButton
+                                          title="View"
+                                          onClick={() =>
+                                            void openProduct(
+                                              variant,
+                                            )
+                                          }
+                                        >
+                                          <Eye
+                                            size={
+                                              13
+                                            }
                                             />
-                                          </IconButton>
+                                        </IconButton>
 
-                                          <IconButton
-                                            title="View"
-                                            onClick={() =>
-                                              void openProduct(
-                                                variant,
-                                              )
-                                            }
-                                          >
-                                            <Eye
-                                              size={
-                                                13
-                                              }
-                                              />
-                                          </IconButton>
+                                        <IconButton
+                                          title="Edit variant"
+                                          onClick={() =>
+                                            openEditor(variant)
+                                          }
+                                          className="border-blue-200 text-blue-600 hover:bg-blue-50"
+                                        >
+                                          <Pencil size={13} />
+                                        </IconButton>
 
-                                          <IconButton
-                                            title="Edit variant"
-                                            onClick={() =>
-                                              openEditor(variant)
-                                            }
-                                            className="border-blue-200 text-blue-600 hover:bg-blue-50"
-                                          >
-                                            <Pencil size={13} />
-                                          </IconButton>
-
-                                          <IconButton
-                                            title={`Manage charms for design ${variant.designNumber}`}
-                                            onClick={() =>
-                                              openCharms(
-                                                variant,
-                                              )
-                                            }
-                                            className="border-blue-200 text-blue-600 hover:bg-blue-50"
-                                          >
-                                            <Sparkles
-                                              size={13}
-                                            />
-                                          </IconButton>
-                                        </div>
+                                        <IconButton
+                                          title={`Manage charms for design ${variant.designNumber}`}
+                                          onClick={() =>
+                                            openCharms(
+                                              variant,
+                                            )
+                                          }
+                                          className="border-blue-200 text-blue-600 hover:bg-blue-50"
+                                        >
+                                          <Sparkles
+                                            size={13}
+                                          />
+                                        </IconButton>
+                                        <IconButton title={"Delete variant " + variant.sku} danger disabled={!!deletingId} onClick={() => void deleteProduct(variant)}>
+                                          {deletingId === variant.id ? <RefreshCw size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                                        </IconButton>
                                       </div>
-                                    </div>
-
-                                    <div className="mt-3 grid grid-cols-3 gap-2 md:hidden">
-                                      <MobileInfo
-                                        label="Price"
-                                        value={formatCurrency(
-                                          variant.price,
-                                        )}
-                                      />
-
-                                      <MobileInfo
-                                        label="MRP"
-                                        value={formatCurrency(
-                                          variant.mrp,
-                                        )}
-                                      />
-
-                                      <MobileInfo
-                                        label="Stock"
-                                        value={formatNumber(
-                                          variant.inventory,
-                                        )}
-                                      />
                                     </div>
                                   </div>
                                 ),
@@ -3095,6 +2985,33 @@ export default function SavedProducts({ initialModel = "" }: SavedProductsProps)
           family={editor.family}
           onClose={() => setEditor(null)}
           onSaved={productSaved}
+        />
+      )}
+
+      {variantParent && (
+        <SavedVariantDialog
+          title={variantParent.productName}
+          loadParent={() => apiRequest<ProductDetailResponse>("/products/" + encodeURIComponent(variantParent.id))}
+          createVariant={async (draft) => {
+            const { product } = await apiRequest<{ product: Product }>("/products", { method: "POST", body: JSON.stringify(draft) });
+            return product;
+          }}
+          onVariantsSaved={variants => {
+            const parentId = variantParent.id;
+            setProducts(current => current.map(parent => parent.id === parentId ? {
+              ...parent,
+              variants: [...new Map([...(parent.variants ?? []), ...variants].map(row => [row.id, row])).values()],
+            } : parent));
+            setExpandedProducts(current => new Set([...current, parentId]));
+            setSelectedExportIds(current => current.has(parentId) && (variantParent.variants ?? []).every(row => current.has(row.id))
+              ? new Set([...current, ...variants.map(variant => variant.id)])
+              : current);
+          }}
+          onComplete={count => {
+            setNotice(count + (count === 1 ? " variant" : " variants") + " added to " + variantParent.productName + ".");
+            setVariantParent(null);
+          }}
+          onClose={() => setVariantParent(null)}
         />
       )}
 
@@ -4195,6 +4112,26 @@ function getStockLabel(
   return "In stock";
 }
 
+function CatalogThumbnail({ src }: { src: string }) {
+  return (
+    <div className={styles.thumbnail + " grid place-items-center text-slate-400"} aria-hidden="true">
+      <Package size={19} />
+      {src && <img key={src} src={src} alt="" loading="lazy" decoding="async" onError={event => { event.currentTarget.hidden = true; }} />}
+    </div>
+  );
+}
+
+function CatalogFacts({ product }: { product: Product }) {
+  return (
+    <div className={styles.facts}>
+      <MobileInfo label="Design" value={product.designName || "—"} />
+      <MobileInfo label="Price" value={formatCurrency(product.price)} />
+      <MobileInfo label="MRP" value={formatCurrency(product.mrp)} />
+      <MobileInfo label="Stock" value={formatNumber(product.inventory)} />
+    </div>
+  );
+}
+
 function MobileInfo({
   label,
   value,
@@ -4204,11 +4141,11 @@ function MobileInfo({
 }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-      <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">
         {label}
       </p>
 
-      <p className="mt-0.5 truncate text-xs font-semibold text-slate-700">
+      <p className="mt-0.5 text-xs font-semibold tabular-nums text-slate-800">
         {value}
       </p>
     </div>
